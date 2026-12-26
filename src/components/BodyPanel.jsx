@@ -1,0 +1,384 @@
+import { useState } from 'react';
+import { ChevronDown, Info, RotateCcw, Ruler, Upload } from 'lucide-react';
+import { BODY_SHAPES, HEIGHT_OPTIONS_CM, SKIN_TONES } from '../types/schema';
+import { cmToFeetInches, kgToLbs } from '../utils/bodyMath';
+
+export default function BodyPanel({
+  gender,
+  heightCm,
+  weightKg,
+  shape,
+  skinToneId,
+  customMeasurements,
+  metrics,
+  onHeightChange,
+  onWeightChange,
+  onShapeChange,
+  onSkinToneChange,
+  onCustomMeasurementsChange,
+  onResetBody,
+  avatarInfo = null,
+  onUploadGlb = null,
+  onClearGlb = null,
+}) {
+  const [unit, setUnit] = useState('ft_kg'); // 'ft_kg' | 'cm_kg' | 'ft_lbs'
+  const [showFineTune, setShowFineTune] = useState(false);
+  const shapes = BODY_SHAPES[gender] || BODY_SHAPES.female;
+  const hLabel = cmToFeetInches(heightCm);
+  const bmiBand = metrics.bmiBand;
+
+  const weightDisplay = unit === 'ft_lbs' ? kgToLbs(weightKg) : weightKg;
+
+  const handleWeightInput = (e) => {
+    const raw = parseFloat(e.target.value);
+    if (Number.isNaN(raw)) return;
+    if (unit === 'ft_lbs') {
+      const kg = Math.round(raw / 2.20462);
+      onWeightChange(Math.max(35, Math.min(150, kg)));
+    } else {
+      onWeightChange(Math.max(35, Math.min(150, Math.round(raw))));
+    }
+  };
+
+  return (
+    <aside className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#e5ded2] bg-[#fdfcfa]/95 shadow-sm">
+      <div className="flex items-center justify-between border-b border-[#ece6dc] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Ruler className="h-4 w-4 text-[#c45531]" />
+          <h2 className="text-sm font-bold tracking-tight text-[#1a1917]">Your Body Profile</h2>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setUnit(unit === 'ft_kg' ? 'cm_kg' : unit === 'cm_kg' ? 'ft_lbs' : 'ft_kg')}
+            className="rounded-md border border-[#e5ded2] bg-[#f4efe7] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#5b554c] hover:text-[#1a1917] cursor-pointer"
+            title="Switch height/weight units"
+          >
+            {unit === 'ft_kg' ? 'ft / kg' : unit === 'cm_kg' ? 'cm / kg' : 'ft / lbs'}
+          </button>
+          <button
+            onClick={onResetBody}
+            className="rounded-md p-1 text-[#7a7369] hover:bg-[#f4efe7] hover:text-[#1a1917] cursor-pointer"
+            title="Reset measurements"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="panel-scroll flex-1 space-y-5 overflow-y-auto p-4">
+        {/* HEIGHT SELECTOR (4'0" to 6'6") */}
+        <section>
+          <div className="mb-1.5 flex items-baseline justify-between">
+            <label htmlFor="height-select" className="text-xs font-semibold text-[#3f3a34]">
+              Height
+            </label>
+            <span className="text-xs font-bold text-[#1a1917]">
+              {hLabel.label}{' '}
+              <span className="font-normal text-[#7a7369]">({heightCm} cm)</span>
+            </span>
+          </div>
+
+          <select
+            id="height-select"
+            value={
+              HEIGHT_OPTIONS_CM.reduce((prev, curr) =>
+                Math.abs(curr.cm - heightCm) < Math.abs(prev.cm - heightCm) ? curr : prev
+              ).cm
+            }
+            onChange={(e) => onHeightChange(Number(e.target.value))}
+            className="mb-2.5 w-full rounded-xl border border-[#dfd8cc] bg-[#faf7f2] px-3 py-2 text-xs font-semibold text-[#1a1917] outline-none focus:border-[#c45531] cursor-pointer"
+          >
+            {HEIGHT_OPTIONS_CM.map((opt) => (
+              <option key={opt.cm} value={opt.cm}>
+                {opt.fullLabel}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="range"
+            min={122}
+            max={198}
+            step={1}
+            value={heightCm}
+            onChange={(e) => onHeightChange(Number(e.target.value))}
+            className="studio-slider"
+          />
+          <div className="mt-1 flex justify-between text-[10px] text-[#8a8277]">
+            <span>{unit === 'cm_kg' ? '122 cm' : "4'0\""}</span>
+            <span>{unit === 'cm_kg' ? '160 cm' : "5'3\""}</span>
+            <span>{unit === 'cm_kg' ? '198 cm' : "6'6\""}</span>
+          </div>
+        </section>
+
+        {/* WEIGHT INPUT + SLIDER */}
+        <section>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label htmlFor="weight-input" className="text-xs font-semibold text-[#3f3a34]">
+              Weight
+            </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                id="weight-input"
+                type="number"
+                min={unit === 'ft_lbs' ? 77 : 35}
+                max={unit === 'ft_lbs' ? 330 : 150}
+                value={weightDisplay}
+                onChange={handleWeightInput}
+                className="w-16 rounded-lg border border-[#dfd8cc] bg-[#faf7f2] px-2 py-1 text-right text-xs font-bold text-[#1a1917] outline-none focus:border-[#c45531]"
+              />
+              <span className="text-xs font-medium text-[#7a7369]">
+                {unit === 'ft_lbs' ? 'lbs' : 'kg'}
+              </span>
+            </div>
+          </div>
+
+          <input
+            type="range"
+            min={35}
+            max={150}
+            step={1}
+            value={weightKg}
+            onChange={(e) => onWeightChange(Number(e.target.value))}
+            className="studio-slider"
+          />
+          <div className="mt-1 flex justify-between text-[10px] text-[#8a8277]">
+            <span>{unit === 'ft_lbs' ? '77 lbs' : '35 kg'}</span>
+            <span>{unit === 'ft_lbs' ? '176 lbs' : '80 kg'}</span>
+            <span>{unit === 'ft_lbs' ? '330 lbs' : '150 kg'}</span>
+          </div>
+        </section>
+
+        {/* AUTOMATIC BMI & APPEARANCE INDICATOR */}
+        <section className="rounded-xl border border-[#ece6dc] bg-[#f8f4ed] p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6e6961]">
+              Calculated BMI
+            </span>
+            <span
+              className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+              style={{ backgroundColor: bmiBand.color }}
+            >
+              {bmiBand.label}
+            </span>
+          </div>
+
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="font-display text-2xl text-[#1a1917]">{metrics.bmi}</span>
+            <span className="text-[11px] text-[#7a7369]">kg/m² · {bmiBand.range}</span>
+            {metrics.buildToneLabel && (
+              <span className="ml-auto rounded-full bg-white/85 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#5b554c]">
+                {metrics.buildToneLabel}
+              </span>
+            )}
+          </div>
+
+          {/* Spectrum bar */}
+          <div
+            className="relative mt-2.5 h-2 w-full rounded-full"
+            style={{
+              background:
+                'linear-gradient(to right, #5a7a9a 0%, #4a6b5b 32%, #b87635 66%, #c45531 100%)',
+            }}
+          >
+            <div
+              className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#1a1917] shadow-sm transition-all duration-200"
+              style={{ left: `${bmiBand.markerPct}%` }}
+            />
+          </div>
+          <div className="mt-1.5 flex justify-between text-[9px] font-medium text-[#8a8277]">
+            <span>Slender</span>
+            <span>Balanced</span>
+            <span>Curvy/Solid</span>
+            <span>Plus</span>
+          </div>
+
+          <p className="mt-2 text-[11px] leading-relaxed text-[#5b554c]">
+            {bmiBand.note}
+          </p>
+          <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-[#fdfcfa] px-2 py-1.5 text-[10px] text-[#7a7369]">
+            <Info className="mt-0.5 h-3 w-3 shrink-0 text-[#c45531]" />
+            <span>
+              BMI alone doesn&apos;t define shape — refine your build below for a truer silhouette.
+            </span>
+          </div>
+        </section>
+
+        {/* BODY SHAPE SELECTOR */}
+        <section>
+          <div className="mb-2 text-xs font-semibold text-[#3f3a34]">Body Frame / Shape</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {shapes.map((s) => {
+              const active = shape === s.id;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => onShapeChange(s.id)}
+                  className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
+                    active
+                      ? 'border-[#1a1917] bg-[#1a1917] text-[#fdfcfa] shadow-xs'
+                      : 'border-[#e5ded2] bg-[#faf7f2] text-[#3f3a34] hover:border-[#bfb5a4]'
+                  }`}
+                >
+                  <div className="text-xs font-bold leading-tight">{s.label}</div>
+                  <div
+                    className={`mt-0.5 text-[10px] leading-tight ${
+                      active ? 'text-[#d9d2c7]' : 'text-[#7a7369]'
+                    }`}
+                  >
+                    {s.desc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* SKIN TONE */}
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#3f3a34]">Skin Tone</span>
+            <span className="text-[11px] text-[#7a7369]">
+              {SKIN_TONES.find((t) => t.id === skinToneId)?.label}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            {SKIN_TONES.map((t) => {
+              const active = skinToneId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => onSkinToneChange(t.id)}
+                  title={t.label}
+                  className={`h-8 w-8 rounded-full transition-transform cursor-pointer ${
+                    active
+                      ? 'scale-110 ring-2 ring-[#1a1917] ring-offset-2 ring-offset-[#fdfcfa]'
+                      : 'hover:scale-105 border border-[#d6cfc2]'
+                  }`}
+                  style={{ backgroundColor: t.hex }}
+                />
+              );
+            })}
+          </div>
+        </section>
+
+        {/* ESTIMATED MEASUREMENTS + OPTIONAL MANUAL OVERRIDE */}
+        <section className="rounded-xl border border-[#ece6dc] bg-[#faf7f2] p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6e6961]">
+              {metrics.hasCustomMeasurements ? 'Custom Measurements' : 'Estimated Measurements'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowFineTune((v) => !v)}
+              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#c45531] hover:underline cursor-pointer"
+            >
+              {showFineTune ? 'Done' : 'Fine-tune'}
+              <ChevronDown className={`h-3 w-3 transition-transform ${showFineTune ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {[
+              { key: 'chest', label: gender === 'female' ? 'Bust' : 'Chest', inVal: metrics.measurementsIn.chest, cmVal: metrics.measurementsCm.chest, minCm: 66, maxCm: 150 },
+              { key: 'waist', label: 'Waist', inVal: metrics.measurementsIn.waist, cmVal: metrics.measurementsCm.waist, minCm: 50, maxCm: 145 },
+              { key: 'hip', label: 'Hip', inVal: metrics.measurementsIn.hip, cmVal: metrics.measurementsCm.hip, minCm: 72, maxCm: 160 },
+              { key: 'shoulder', label: 'Shoulder', inVal: metrics.measurementsIn.shoulder, cmVal: metrics.measurementsCm.shoulder },
+            ].map((row) => {
+              const isOverridden = Boolean(customMeasurements?.[row.key]);
+              const canEdit = showFineTune && row.key !== 'shoulder';
+              const isCm = unit === 'cm_kg';
+              return (
+                <div
+                  key={row.label}
+                  className={`flex items-center justify-between rounded-lg bg-[#fdfcfa] px-2.5 py-1.5 border ${
+                    isOverridden ? 'border-[#c45531]/40' : 'border-[#ece6dc]'
+                  }`}
+                >
+                  <span className="text-[11px] text-[#6e6961]">{row.label}</span>
+                  {canEdit ? (
+                    <input
+                      type="number"
+                      aria-label={`${row.label} measurement in ${isCm ? 'cm' : 'inches'}`}
+                      value={isCm ? row.cmVal : row.inVal}
+                      min={isCm ? row.minCm : Math.round(row.minCm / 2.54)}
+                      max={isCm ? row.maxCm : Math.round(row.maxCm / 2.54)}
+                      onChange={(e) => {
+                        const raw = parseFloat(e.target.value);
+                        if (Number.isNaN(raw)) return;
+                        const cm = isCm ? Math.round(raw) : Math.round(raw * 2.54);
+                        onCustomMeasurementsChange?.({
+                          ...(customMeasurements || {}),
+                          [row.key]: Math.max(row.minCm, Math.min(row.maxCm, cm)),
+                        });
+                      }}
+                      className="w-14 rounded border border-[#dfd8cc] bg-[#faf7f2] px-1.5 py-0.5 text-right text-[11px] font-bold text-[#1a1917] outline-none focus:border-[#c45531]"
+                    />
+                  ) : (
+                    <span className="font-bold text-[#1a1917]">
+                      {isCm ? `${row.cmVal} cm` : `${row.inVal}"`}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {showFineTune && (
+            <div className="mt-2 flex items-center justify-between text-[10px] text-[#7a7369]">
+              <span>Edit in {unit === 'cm_kg' ? 'cm' : 'inches'} for exact sizing</span>
+              {metrics.hasCustomMeasurements && (
+                <button
+                  type="button"
+                  onClick={() => onCustomMeasurementsChange?.(null)}
+                  className="font-semibold text-[#c45531] hover:underline cursor-pointer"
+                >
+                  Reset to auto
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* OPTIONAL REALISTIC GLB BASE MESH UPLOAD */}
+        {onUploadGlb && (
+          <section className="rounded-xl border border-dashed border-[#d6cfc2] bg-[#faf7f2] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold text-[#3f3a34]">3D Base Mesh (.glb)</div>
+                <div className="text-[10px] text-[#7a7369]">
+                  {avatarInfo?.mode === 'glb'
+                    ? `Active: ${avatarInfo.name} (${avatarInfo.morphs?.length || 0} morphs)`
+                    : 'Using procedural body (upload MPFB2 .glb for realism)'}
+                </div>
+              </div>
+            </div>
+            <div className="mt-2 flex items-center gap-1.5">
+              <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#dfd8cc] bg-[#fdfcfa] py-1.5 text-[11px] font-semibold text-[#1a1917] transition hover:border-[#c45531] hover:text-[#c45531]">
+                <Upload className="h-3 w-3" />
+                <span>{avatarInfo?.mode === 'glb' ? 'Swap .glb' : 'Upload .glb'}</span>
+                <input
+                  type="file"
+                  accept=".glb,.gltf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) onUploadGlb(file);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {avatarInfo?.mode === 'glb' && onClearGlb && (
+                <button
+                  type="button"
+                  onClick={onClearGlb}
+                  className="rounded-lg border border-[#dfd8cc] bg-[#fdfcfa] px-2.5 py-1.5 text-[11px] font-semibold text-[#8a8277] hover:text-[#c45531] cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </aside>
+  );
+}

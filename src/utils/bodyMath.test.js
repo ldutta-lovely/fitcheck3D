@@ -1,0 +1,320 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  cmToFeetInches,
+  feetInchesToCm,
+  kgToLbs,
+  computeBMI,
+  getBMIBand,
+  getShapeFactors,
+  computeBodyMetrics,
+  recommendSize,
+} from './bodyMath.js';
+
+describe('Height conversion', () => {
+  it.each([
+    [152.4, 5, 0],
+    [167.64, 5, 6],
+    [170, 5, 7],
+    [182.88, 6, 0],
+  ])('converts %s cm correctly', (cm, ft, inch) => {
+    expect(cmToFeetInches(cm)).toEqual({
+      ft,
+      inch,
+      label: `${ft}'${inch}"`,
+    });
+  });
+
+  it('handles rounding across a foot boundary', () => {
+    expect(cmToFeetInches(182)).toEqual({
+      ft: 6,
+      inch: 0,
+      label: `6'0"`,
+    });
+  });
+
+  it.each([
+    [5, 0, 152],
+    [5, 6, 168],
+    [6, 0, 183],
+  ])('converts feet and inches to cm', (ft, inch, cm) => {
+    expect(feetInchesToCm(ft, inch)).toBe(cm);
+  });
+});
+
+describe('Weight conversion', () => {
+  it.each([
+    [0, 0],
+    [50, 110],
+    [70, 154],
+    [100, 220],
+  ])('converts %s kg to pounds', (kg, lbs) => {
+    expect(kgToLbs(kg)).toBe(lbs);
+  });
+});
+
+describe('BMI calculation', () => {
+  it.each([
+    [170, 65, 22.5],
+    [180, 80, 24.7],
+    [160, 50, 19.5],
+    [175, 90, 29.4],
+    [200, 100, 25],
+  ])('calculates BMI for %s cm and %s kg',
+    (height, weight, expected) => {
+      expect(computeBMI(height, weight)).toBe(expected);
+    }
+  );
+
+  it('returns a numeric result', () => {
+    expect(typeof computeBMI(170, 65)).toBe('number');
+  });
+});
+
+describe('BMI band boundaries', () => {
+  it.each([
+    [18.4, 'slender'],
+    [18.5, 'regular'],
+    [24.9, 'regular'],
+    [25, 'medium_full'],
+    [29.9, 'medium_full'],
+    [30, 'plus'],
+    [40, 'plus'],
+  ])('classifies BMI %s correctly', (bmi, key) => {
+    expect(getBMIBand(bmi).key).toBe(key);
+  });
+
+  it('clamps the lower marker boundary', () => {
+    expect(getBMIBand(10).markerPct).toBe(3);
+  });
+
+  it('clamps the upper marker boundary', () => {
+    expect(getBMIBand(60).markerPct).toBe(97);
+  });
+});
+
+describe('Body shape factors', () => {
+  it('returns fallback factors for an unknown shape', () => {
+    const factors = getShapeFactors('female', 'unknown');
+
+    expect(factors).toBeDefined();
+    expect(factors.chest).toBeGreaterThan(0);
+    expect(factors.waist).toBeGreaterThan(0);
+    expect(factors.hip).toBeGreaterThan(0);
+  });
+
+  it('supports male body shape factors', () => {
+    expect(getShapeFactors('male', 'unknown'))
+      .toBeDefined();
+  });
+
+  it('falls back to female factors for unknown gender', () => {
+    expect(getShapeFactors('unknown', 'unknown'))
+      .toEqual(getShapeFactors('female', 'unknown'));
+  });
+});
+
+describe('Body metrics', () => {
+  const profile = {
+    gender: 'female',
+    heightCm: 165,
+    weightKg: 60,
+    shape: 'unknown',
+  };
+
+  it('calculates BMI and measurements', () => {
+    const metrics = computeBodyMetrics(profile);
+
+    expect(metrics.bmi).toBe(22);
+    expect(metrics.measurementsCm.chest)
+      .toBeGreaterThan(0);
+    expect(metrics.measurementsCm.waist)
+      .toBeGreaterThan(0);
+    expect(metrics.measurementsCm.hip)
+      .toBeGreaterThan(0);
+  });
+
+  it('produces positive finite geometry scale factors', () => {
+    const metrics = computeBodyMetrics(profile);
+
+    for (const value of Object.values(metrics.radiiScale)) {
+      expect(Number.isFinite(value)).toBe(true);
+      expect(value).toBeGreaterThan(0);
+    }
+  });
+
+  it('supports custom body measurements', () => {
+    const metrics = computeBodyMetrics({
+      ...profile,
+      customMeasurements: {
+        chest: 95,
+        waist: 80,
+        hip: 105,
+      },
+    });
+
+    expect(metrics.hasCustomMeasurements).toBe(true);
+    expect(metrics.measurementsCm.chest).toBe(95);
+    expect(metrics.measurementsCm.waist).toBe(80);
+    expect(metrics.measurementsCm.hip).toBe(105);
+  });
+
+  it('clamps extreme custom measurements', () => {
+    const metrics = computeBodyMetrics({
+      ...profile,
+      customMeasurements: {
+        chest: 999,
+        waist: 1,
+        hip: 999,
+      },
+    });
+
+    expect(metrics.measurementsCm.chest).toBe(150);
+    expect(metrics.measurementsCm.waist).toBe(50);
+    expect(metrics.measurementsCm.hip).toBe(160);
+  });
+
+  it('ignores invalid custom measurements', () => {
+    const metrics = computeBodyMetrics({
+      ...profile,
+      customMeasurements: {
+        chest: NaN,
+        waist: -10,
+        hip: Infinity,
+      },
+    });
+
+    expect(metrics.hasCustomMeasurements).toBe(false);
+    expect(metrics.measurementsCm)
+      .toEqual(metrics.autoMeasurementsCm);
+  });
+
+  it('keeps anatomical factors between zero and one', () => {
+    const metrics = computeBodyMetrics(profile);
+
+    for (const value of [
+      metrics.muscleDef,
+      metrics.skinnyFactor,
+      metrics.softFactor,
+    ]) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe('Garment size recommendation', () => {
+  const metrics = {
+    gender: 'female',
+    heightCm: 161,
+    bmi: 23,
+    shape: 'unknown',
+    measurementsCm: {
+      chest: 90,
+      waist: 73,
+      hip: 98,
+    },
+    measurementsIn: {
+      chest: 35,
+      waist: 29,
+      hip: 39,
+    },
+  };
+
+  it('recommends a medium top', () => {
+    expect(recommendSize(metrics, 'top').size)
+      .toBe('M');
+  });
+
+  it('recommends a medium bottom', () => {
+    expect(recommendSize(metrics, 'bottom').size)
+      .toBe('M (30)');
+  });
+
+  it('recommends a medium dress', () => {
+    expect(recommendSize(metrics, 'dress').size)
+      .toBe('M');
+  });
+
+  it('supports relaxed fit preferences', () => {
+    const result = recommendSize(
+      metrics, 'top', 'relaxed'
+    );
+
+    expect(result.size).toBe('L');
+    expect(result.reasons)
+      .toContain('+relaxed drape room');
+  });
+
+  it('falls back to the largest available size', () => {
+    const result = recommendSize({
+      ...metrics,
+      measurementsCm: {
+        chest: 160,
+        waist: 150,
+        hip: 170,
+      },
+    });
+
+    expect(result.size).toBe('3XL');
+    expect(result.alternateSize).toBeNull();
+  });
+
+  it('keeps fit scores within supported bounds', () => {
+    const result = recommendSize(metrics);
+
+    for (const bar of Object.values(result.bars)) {
+      if (bar !== null) {
+        expect(bar.score).toBeGreaterThanOrEqual(12);
+        expect(bar.score).toBeLessThanOrEqual(92);
+      }
+    }
+  });
+
+  it('omits chest fit for bottom garments', () => {
+    expect(recommendSize(metrics, 'bottom').bars.chest)
+      .toBeNull();
+  });
+});
+
+describe('BMI input validation', () => {
+  it.each([
+    [0, 65],
+    [-170, 65],
+    [170, 0],
+    [170, -65],
+    [NaN, 65],
+    [170, NaN],
+    [Infinity, 65],
+    [170, Infinity],
+    [-Infinity, 65],
+    [170, -Infinity],
+    [null, 65],
+    [170, null],
+    [undefined, 65],
+    [170, undefined],
+    ['170', 65],
+    [170, '65'],
+    [true, 65],
+    [170, true],
+    [{}, 65],
+    [170, []],
+  ])('rejects invalid height %s and weight %s',
+    (height, weight) => {
+      expect(() => computeBMI(height, weight))
+        .toThrow(RangeError);
+    }
+  );
+
+  it('supports minimum UI measurement boundaries', () => {
+    expect(computeBMI(122, 35)).toBe(23.5);
+  });
+
+  it('supports maximum UI measurement boundaries', () => {
+    expect(computeBMI(198, 150)).toBe(38.3);
+  });
+
+  it('supports decimal measurements', () => {
+    expect(computeBMI(167.5, 62.5)).toBe(22.3);
+  });
+});
