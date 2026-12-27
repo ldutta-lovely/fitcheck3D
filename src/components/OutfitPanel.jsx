@@ -93,7 +93,7 @@ export default function OutfitPanel({
 
   return (
     <aside className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#e5ded2] bg-[#fdfcfa]/95 shadow-sm">
-      <div className="flex items-center justify-between border-b border-[#ece6dc] px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between border-b border-[#ece6dc] px-4 py-3">
         <div className="flex items-center gap-2">
           <ShoppingBag className="h-4 w-4 text-[#c45531]" />
           <h2 className="text-sm font-bold tracking-tight text-[#1a1917]">Outfit &amp; Buy</h2>
@@ -103,7 +103,7 @@ export default function OutfitPanel({
           <div className="flex rounded-lg border border-[#e5ded2] bg-[#f4efe7] p-0.5 text-[10px] font-semibold">
             <button
               onClick={() => onOutfitModeChange('separates')}
-              className={`rounded-md px-2 py-0.5 cursor-pointer ${
+              className={`rounded-md px-2 py-0.5 cursor-pointer max-lg:min-h-11 ${
                 activeOutfitMode === 'separates'
                   ? 'bg-[#1a1917] text-white'
                   : 'text-[#6e6961]'
@@ -113,7 +113,7 @@ export default function OutfitPanel({
             </button>
             <button
               onClick={() => onOutfitModeChange('dress')}
-              className={`rounded-md px-2 py-0.5 cursor-pointer ${
+              className={`rounded-md px-2 py-0.5 cursor-pointer max-lg:min-h-11 ${
                 activeOutfitMode === 'dress'
                   ? 'bg-[#1a1917] text-white'
                   : 'text-[#6e6961]'
@@ -125,7 +125,7 @@ export default function OutfitPanel({
         )}
       </div>
 
-      <div className="panel-scroll flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="panel-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* RECOMMENDED SIZE HERO CARD */}
         {activeRec && focusItem && (
           <section className="rounded-xl border border-[#d5e0d9] bg-[#f0f5f2] p-3.5">
@@ -214,7 +214,7 @@ export default function OutfitPanel({
                 <button
                   key={opt.id}
                   onClick={() => onFitPrefChange(opt.id)}
-                  className={`rounded-lg border py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                  className={`rounded-lg border py-1.5 text-[11px] font-semibold transition cursor-pointer max-lg:min-h-11 ${
                     active
                       ? 'border-[#1a1917] bg-[#1a1917] text-white'
                       : 'border-[#e5ded2] bg-[#faf7f2] text-[#5b554c] hover:border-[#bfb5a4]'

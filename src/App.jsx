@@ -190,14 +190,27 @@ export default function App() {
     });
   }, [gender, heightCm, weightKg, shape, skinToneId, fitPref, customMeasurements]);
 
-  // Close mobile drawer on Escape
+  // Close mobile drawer on Escape or desktop breakpoint
   useEffect(() => {
     if (!mobileDrawer) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') setMobileDrawer(null);
+
+    const desktop = window.matchMedia('(min-width: 64rem)');
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setMobileDrawer(null);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+
+    const handleBreakpointChange = (event) => {
+      if (event.matches) setMobileDrawer(null);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    desktop.addEventListener('change', handleBreakpointChange);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      desktop.removeEventListener('change', handleBreakpointChange);
+    };
   }, [mobileDrawer]);
 
   const metrics = useMemo(
@@ -441,6 +454,25 @@ export default function App() {
             />
           </div>
 
+          {/* Mobile drawer controls */}
+          <div className="grid grid-cols-2 gap-2 bg-[#faf7f2] px-3 py-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileDrawer('body')}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#dfd8cc] bg-[#fdfcfa] px-3 text-sm font-semibold text-[#1a1917]"
+            >
+              <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-[#c45531]" />
+              Body
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileDrawer('outfit')}
+              className="min-h-11 rounded-xl bg-[#1a1917] px-3 text-sm font-semibold text-white"
+            >
+              Outfit &amp; Buy
+            </button>
+          </div>
+
           {/* Center Hero: Interactive 3D Viewport */}
           <section className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
             <FitViewport
@@ -497,23 +529,6 @@ export default function App() {
                 </div>
               </div>
             )}
-
-            {/* Mobile drawer trigger pills */}
-            <div className="absolute right-3 top-3 flex gap-1.5 lg:hidden">
-              <button
-                onClick={() => setMobileDrawer('body')}
-                className="inline-flex items-center gap-1 rounded-full border border-[#dfd8cc] bg-[#fdfcfa]/95 px-3 py-1.5 text-[11px] font-bold text-[#1a1917] shadow-sm cursor-pointer"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[#c45531]" />
-                Body
-              </button>
-              <button
-                onClick={() => setMobileDrawer('outfit')}
-                className="inline-flex items-center gap-1 rounded-full bg-[#1a1917] px-3 py-1.5 text-[11px] font-bold text-white shadow-sm cursor-pointer"
-              >
-                Outfit &amp; Buy
-              </button>
-            </div>
 
             {/* Drag hint + Camera Controls Bar */}
             <div className="absolute bottom-3.5 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-nowrap items-center justify-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-[#dfd8cc] bg-[#fdfcfa]/92 p-1 shadow-md backdrop-blur-md">
@@ -667,26 +682,29 @@ export default function App() {
 
       {/* Mobile Drawer Overlay */}
       {mobileDrawer && (
-        <div
-          className="fixed inset-0 z-40 flex items-end bg-black/40 lg:hidden"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileDrawer(null);
-          }}
-        >
+        <div className="studio-drawer-overlay fixed inset-0 z-40 flex items-end lg:hidden">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setMobileDrawer(null)}
+          />
           <div
             role="dialog"
             aria-modal="true"
             aria-label={mobileDrawer === 'body' ? 'Body Profile' : 'Outfit and Buy'}
-            className="relative h-[82vh] w-full rounded-t-3xl bg-[#f5f2ec] p-3 pt-10 shadow-2xl"
+            className="studio-mobile-drawer relative flex w-full flex-col rounded-t-3xl bg-[#f5f2ec] px-3 pt-2 shadow-2xl"
           >
-            <button
-              onClick={() => setMobileDrawer(null)}
-              aria-label="Close drawer"
-              className="absolute right-4 top-3 rounded-full bg-[#fdfcfa] p-1.5 shadow-sm cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <div className="h-full">
+            <div className="mb-2 flex shrink-0 justify-end">
+              <button
+                type="button"
+                onClick={() => setMobileDrawer(null)}
+                aria-label="Close drawer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#fdfcfa] shadow-sm"
+              >
+                <X aria-hidden="true" className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
               {mobileDrawer === 'body' ? (
                 <BodyPanel
                   gender={gender}
