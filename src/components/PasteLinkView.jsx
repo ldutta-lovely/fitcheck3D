@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Check,
   Copy,
@@ -93,6 +93,7 @@ export default function PasteLinkView({
   onApplyCustomItem,
   onAffiliateClick,
 }) {
+  const formId = useId();
   const [rawUrl, setRawUrl] = useState('');
   const [urlError, setUrlError] = useState('');
   const [draft, setDraft] = useState(null);
@@ -167,7 +168,7 @@ export default function PasteLinkView({
     <div className="mx-auto max-w-4xl px-4 py-8 lg:px-6">
       <div className="text-center">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-[#c45531]/30 bg-[#c45531]/8 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#a64324]">
-          <Link2 className="h-3.5 w-3.5" />
+          <Link2 aria-hidden="true" className="h-3.5 w-3.5" />
           Affiliate Link Converter + 3D Preview
         </div>
         <h1 className="mt-3 font-display text-3xl text-[#1a1917] sm:text-4xl">
@@ -182,9 +183,12 @@ export default function PasteLinkView({
       <div className="mt-7 rounded-2xl border border-[#dfd8cc] bg-[#fdfcfa] p-3 shadow-sm">
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
-            <Link2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a8277]" />
+            <Link2 aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a8277]" />
             <input
               type="url"
+              aria-label="Product URL"
+              aria-invalid={Boolean(urlError)}
+              aria-describedby={urlError ? `${formId}-url-error` : undefined}
               value={rawUrl}
               onChange={(e) => {
                 setRawUrl(e.target.value);
@@ -201,13 +205,13 @@ export default function PasteLinkView({
             onClick={() => handleAnalyze()}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1917] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#c45531] cursor-pointer"
           >
-            <Wand2 className="h-4 w-4" />
+            <Wand2 aria-hidden="true" className="h-4 w-4" />
             Convert &amp; Preview
           </button>
         </div>
 
         {urlError && (
-          <p className="mt-2 px-1 text-xs font-medium text-[#c45531]" role="alert">
+          <p id={`${formId}-url-error`} className="mt-2 px-1 text-xs font-medium text-[#c45531]" role="alert">
             {urlError}
           </p>
         )}
@@ -241,6 +245,7 @@ export default function PasteLinkView({
                   Detected: {p.name}
                 </span>
                 <input
+                  aria-label="Product title"
                   value={draft.title}
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                   className="mt-2 w-full rounded-lg border border-transparent bg-transparent text-lg font-bold text-[#1a1917] outline-none hover:border-[#e5ded2] focus:border-[#c45531] focus:bg-[#faf7f2] px-1 -ml-1"
@@ -256,8 +261,9 @@ export default function PasteLinkView({
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div>
-                <label className="text-[11px] font-semibold text-[#6e6961]">Category</label>
+                <label htmlFor={`${formId}-category`} className="text-[11px] font-semibold text-[#6e6961]">Category</label>
                 <select
+                  id={`${formId}-category`}
                   value={draft.slot}
                   onChange={(e) => {
                     const nextSlot = e.target.value;
@@ -276,8 +282,9 @@ export default function PasteLinkView({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-[#6e6961]">Silhouette</label>
+                <label htmlFor={`${formId}-silhouette`} className="text-[11px] font-semibold text-[#6e6961]">Silhouette</label>
                 <select
+                  id={`${formId}-silhouette`}
                   value={draft.style}
                   onChange={(e) => setDraft({ ...draft, style: e.target.value })}
                   className="mt-1 w-full rounded-lg border border-[#dfd8cc] bg-[#faf7f2] px-2.5 py-2 text-xs font-semibold text-[#1a1917]"
@@ -291,9 +298,10 @@ export default function PasteLinkView({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-[#6e6961]">Est. Price (₹)</label>
+                <label htmlFor={`${formId}-price`} className="text-[11px] font-semibold text-[#6e6961]">Est. Price (₹)</label>
                 <input
                   type="number"
+                  id={`${formId}-price`}
                   value={draft.price}
                   onChange={(e) => setDraft({ ...draft, price: Number(e.target.value) || 0 })}
                   className="mt-1 w-full rounded-lg border border-[#dfd8cc] bg-[#faf7f2] px-2.5 py-2 text-xs font-bold text-[#1a1917]"
@@ -303,12 +311,14 @@ export default function PasteLinkView({
 
             {/* Color & Pattern */}
             <div>
-              <label className="text-[11px] font-semibold text-[#6e6961]">Color Match</label>
-              <div className="mt-1.5 flex flex-wrap gap-2">
+              <span id={`${formId}-color-heading`} className="text-[11px] font-semibold text-[#6e6961]">Color Match</span>
+              <div role="group" aria-labelledby={`${formId}-color-heading`} className="mt-1.5 flex flex-wrap gap-2">
                 {COLOR_SWATCHES.map((sw) => (
                   <button
                     key={sw.hex}
                     onClick={() => setDraft({ ...draft, color: sw.hex })}
+                    aria-label={sw.name}
+                    aria-pressed={draft.color.toLowerCase() === sw.hex.toLowerCase()}
                     title={sw.name}
                     className={`h-6.5 w-6.5 rounded-full border cursor-pointer transition-transform ${
                       draft.color.toLowerCase() === sw.hex.toLowerCase()
@@ -323,8 +333,9 @@ export default function PasteLinkView({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-[11px] font-semibold text-[#6e6961]">Fabric Pattern</label>
+                <label htmlFor={`${formId}-pattern`} className="text-[11px] font-semibold text-[#6e6961]">Fabric Pattern</label>
                 <select
+                  id={`${formId}-pattern`}
                   value={draft.pattern}
                   onChange={(e) => setDraft({ ...draft, pattern: e.target.value })}
                   className="mt-1 w-full rounded-lg border border-[#dfd8cc] bg-[#faf7f2] px-2.5 py-2 text-xs font-semibold text-[#1a1917]"
@@ -338,14 +349,14 @@ export default function PasteLinkView({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-[#6e6961]">
+                <span className="text-[11px] font-semibold text-[#6e6961]">
                   Match Product Photo Color
-                </label>
+                </span>
                 <div className="mt-1 flex items-center gap-1.5">
-                  <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#c8bfb0] bg-[#faf7f2] px-3 py-2 text-xs font-semibold text-[#5b554c] hover:border-[#c45531] hover:text-[#c45531]">
-                    <ImagePlus className="h-3.5 w-3.5" />
-                    <span>{photoPreview ? 'Color Matched ✓' : 'Upload Photo'}</span>
-                    <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                  <label className="file-control flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#c8bfb0] bg-[#faf7f2] px-3 py-2 text-xs font-semibold text-[#5b554c] hover:border-[#c45531] hover:text-[#c45531]">
+                    <ImagePlus aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>{photoPreview ? 'Replace Photo' : 'Upload Photo'}</span>
+                    <input type="file" accept="image/*" onChange={handleImageUpload} className="sr-only" />
                   </label>
                   {photoPreview && (
                     <button
@@ -356,6 +367,7 @@ export default function PasteLinkView({
                         setDraft((prev) => ({ ...prev, customImage: null }));
                       }}
                       className="rounded-lg border border-[#dfd8cc] bg-[#fdfcfa] px-2.5 py-2 text-[11px] font-semibold text-[#8a8277] hover:text-[#c45531] cursor-pointer"
+                      aria-label="Remove uploaded photo"
                       title="Remove uploaded photo"
                     >
                       Clear
@@ -387,7 +399,7 @@ export default function PasteLinkView({
               onClick={() => onApplyCustomItem(draft)}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c45531] py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#a64324] cursor-pointer"
             >
-              <Sparkles className="h-4 w-4" />
+              <Sparkles aria-hidden="true" className="h-4 w-4" />
               Put on My 3D Model
             </button>
           </div>
@@ -409,11 +421,11 @@ export default function PasteLinkView({
                 >
                   {copied ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-[#4a6b5b]" /> Copied!
+                      <Check aria-hidden="true" className="h-3.5 w-3.5 text-[#4a6b5b]" /> Copied!
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5" /> Copy Affiliate Link
+                      <Copy aria-hidden="true" className="h-3.5 w-3.5" /> Copy Affiliate Link
                     </>
                   )}
                 </button>
@@ -449,13 +461,14 @@ export default function PasteLinkView({
 
             <a
               href={aff.url}
+              aria-label={`Test Link on ${p.name} (opens in a new tab)`}
               target="_blank"
               rel="noopener noreferrer sponsored"
               onClick={() => onAffiliateClick(draft, rec?.size)}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2.5 text-xs font-bold text-white transition hover:bg-[#33302c]"
             >
               Test Link on {p.name}
-              <ExternalLink className="h-3.5 w-3.5" />
+              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             </a>
           </div>
         </div>

@@ -69,9 +69,10 @@ export default function CatalogView({
 
         {/* Search */}
         <div className="relative w-full md:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a8277]" />
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a8277]" />
           <input
             type="text"
+            aria-label="Search catalog"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search kurta, jeans, linen..."
@@ -82,11 +83,12 @@ export default function CatalogView({
 
       {/* Filters */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
           {slots.map((s) => (
             <button
               key={s.id}
               onClick={() => setSlotFilter(s.id)}
+              aria-pressed={slotFilter === s.id}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 slotFilter === s.id
                   ? 'bg-[#1a1917] text-white'
@@ -98,7 +100,7 @@ export default function CatalogView({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div role="group" aria-label="Filter by store" className="flex flex-wrap items-center gap-1.5">
           {['all', 'myntra', 'amazon', 'flipkart', 'meesho'].map((pid) => {
             const p = pid === 'all' ? null : PLATFORMS[pid];
             const active = platformFilter === pid;
@@ -106,6 +108,7 @@ export default function CatalogView({
               <button
                 key={pid}
                 onClick={() => setPlatformFilter(pid)}
+                aria-pressed={active}
                 className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   active
                     ? 'bg-[#c45531] text-white'
@@ -118,6 +121,10 @@ export default function CatalogView({
           })}
         </div>
       </div>
+
+      <p role="status" className="sr-only">
+        {items.length} {items.length === 1 ? 'outfit' : 'outfits'} found.
+      </p>
 
       {/* Grid */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -161,7 +168,7 @@ export default function CatalogView({
                 </span>
 
                 <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#fdfcfa]/95 px-2.5 py-0.5 text-[10px] font-bold text-[#4a6b5b] shadow-xs">
-                  <Sparkles className="h-2.5 w-2.5" />
+                  <Sparkles aria-hidden="true" className="h-2.5 w-2.5" />
                   Your Size: {rec.size}
                 </span>
 
@@ -172,7 +179,7 @@ export default function CatalogView({
                 )}
 
                 <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-0.5 rounded-full bg-[#fdfcfa]/90 px-2 py-0.5 text-[10px] font-semibold text-[#1a1917]">
-                  <Star className="h-2.5 w-2.5 fill-[#d97706] text-[#d97706]" />
+                  <Star aria-hidden="true" className="h-2.5 w-2.5 fill-[#d97706] text-[#d97706]" />
                   {item.rating}
                 </span>
               </div>
@@ -205,6 +212,7 @@ export default function CatalogView({
                 <div className="mt-4 flex gap-2 pt-2 border-t border-[#f0eae0]">
                   <button
                     onClick={() => onTryItem(item)}
+                    aria-label={isEquipped ? `On Your Model: ${item.title}` : `Try on 3D Model: ${item.title}`}
                     className={`flex-1 rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
                       isEquipped
                         ? 'bg-[#c45531] text-white'
@@ -215,13 +223,14 @@ export default function CatalogView({
                   </button>
                   <a
                     href={aff.url}
+                    aria-label={`Buy ${item.title} on ${p.name} (opens in a new tab)`}
                     target="_blank"
                     rel="noopener noreferrer sponsored"
                     onClick={() => onAffiliateClick(item, rec.size)}
                     className="inline-flex items-center justify-center rounded-xl border border-[#dfd8cc] bg-[#faf7f2] px-3 py-2 text-xs font-semibold text-[#1a1917] transition hover:border-[#1a1917]"
                     title={`Buy on ${p.name} (affiliate link)`}
                   >
-                    <ExternalLink className="h-3.5 w-3.5" />
+                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                   </a>
                 </div>
               </div>

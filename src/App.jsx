@@ -1,4 +1,4 @@
-import { useCallback, lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Columns2,
@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import TopBar from './components/TopBar';
+import ModalSurface from './components/ModalSurface';
 import BodyPanel from './components/BodyPanel';
 import OutfitPanel from './components/OutfitPanel';
 import FitViewport from './three/FitViewport';
@@ -161,6 +162,30 @@ export default function App() {
 
   const [mobileDrawer, setMobileDrawer] = useState(null); // null | 'body' | 'outfit'
   const [partnerOpen, setPartnerOpen] = useState(false);
+  const dialogTriggerRef = useRef(null);
+
+  function openPartner(event) {
+    dialogTriggerRef.current = event.currentTarget;
+    setPartnerOpen(true);
+  }
+
+  function openMobileDrawer(kind, event) {
+    dialogTriggerRef.current = event.currentTarget;
+    setMobileDrawer(kind);
+  }
+
+  useEffect(() => {
+    if (partnerOpen || mobileDrawer || !dialogTriggerRef.current) return;
+
+    const trigger = dialogTriggerRef.current;
+    dialogTriggerRef.current = null;
+
+    if (trigger.isConnected && trigger.getClientRects().length > 0) {
+      trigger.focus({ preventScroll: true });
+    } else {
+      document.getElementById('fitcheck-main')?.focus();
+    }
+  }, [partnerOpen, mobileDrawer]);
   const [toast, setToast] = useState('');
 
   const [partnerConfig, setPartnerConfig] = useState(() => loadPartnerConfig());
@@ -190,25 +215,19 @@ export default function App() {
     });
   }, [gender, heightCm, weightKg, shape, skinToneId, fitPref, customMeasurements]);
 
-  // Close mobile drawer on Escape or desktop breakpoint
+  // Close mobile drawer when switching to desktop layout
   useEffect(() => {
     if (!mobileDrawer) return;
 
     const desktop = window.matchMedia('(min-width: 64rem)');
 
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setMobileDrawer(null);
-    };
-
     const handleBreakpointChange = (event) => {
       if (event.matches) setMobileDrawer(null);
     };
 
-    window.addEventListener('keydown', handleKeyDown);
     desktop.addEventListener('change', handleBreakpointChange);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       desktop.removeEventListener('change', handleBreakpointChange);
     };
   }, [mobileDrawer]);
@@ -401,7 +420,7 @@ export default function App() {
         activeView={activeView}
         onViewChange={setActiveView}
         onShare={handleShare}
-        onOpenPartner={() => setPartnerOpen(true)}
+        onOpenPartner={openPartner}
         clickCount={clickLog.length}
       />
 
@@ -418,6 +437,7 @@ export default function App() {
             <button
               key={nav.id}
               onClick={() => setActiveView(nav.id)}
+              aria-current={active ? 'page' : undefined}
               className={`flex flex-1 items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-semibold cursor-pointer ${
                 active ? 'bg-[#1a1917] text-white' : 'text-[#5b554c]'
               }`}
@@ -431,7 +451,7 @@ export default function App() {
 
       {/* Main Content */}
       {activeView === 'studio' && (
-        <main className="relative flex flex-1 flex-col lg:min-h-0 lg:flex-row lg:overflow-hidden lg:p-3.5 lg:gap-3.5">
+        <main id="fitcheck-main" tabIndex={-1} className="relative flex flex-1 flex-col lg:min-h-0 lg:flex-row lg:overflow-hidden lg:p-3.5 lg:gap-3.5">
           {/* Desktop Left Panel: Body Profile */}
           <div className="hidden h-full w-[290px] shrink-0 lg:block xl:w-[310px]">
             <BodyPanel
@@ -458,7 +478,8 @@ export default function App() {
           <div className="grid grid-cols-2 gap-2 bg-[#faf7f2] px-3 py-2 lg:hidden">
             <button
               type="button"
-              onClick={() => setMobileDrawer('body')}
+              onClick={(event) => openMobileDrawer('body', event)}
+              aria-haspopup="dialog"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#dfd8cc] bg-[#fdfcfa] px-3 text-sm font-semibold text-[#1a1917]"
             >
               <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-[#c45531]" />
@@ -466,7 +487,8 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setMobileDrawer('outfit')}
+              onClick={(event) => openMobileDrawer('outfit', event)}
+              aria-haspopup="dialog"
               className="min-h-11 rounded-xl bg-[#1a1917] px-3 text-sm font-semibold text-white"
             >
               Outfit &amp; Buy
@@ -541,6 +563,7 @@ export default function App() {
                 <button
                   key={cam.id}
                   onClick={() => setCameraPreset(cam.id)}
+                  aria-pressed={cameraPreset === cam.id}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                     cameraPreset === cam.id
                       ? 'bg-[#1a1917] text-white'
@@ -555,6 +578,8 @@ export default function App() {
 
               <button
                 onClick={() => setCompareMode((v) => !v)}
+                aria-label="Compare with store model"
+                aria-pressed={compareMode}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   compareMode
                     ? 'bg-[#c45531] text-white'
@@ -568,6 +593,8 @@ export default function App() {
 
               <button
                 onClick={() => setShowBaseBody((v) => !v)}
+                aria-label="Show base body form"
+                aria-pressed={showBaseBody}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   showBaseBody
                     ? 'bg-[#1a1917] text-white'
@@ -580,6 +607,8 @@ export default function App() {
 
               <button
                 onClick={() => setShowFitMap((v) => !v)}
+                aria-label="Fit rings"
+                aria-pressed={showFitMap}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   showFitMap
                     ? 'bg-[#4a6b5b] text-white'
@@ -593,6 +622,8 @@ export default function App() {
 
               <button
                 onClick={() => setAutoRotate((v) => !v)}
+                aria-label="Auto-rotate model"
+                aria-pressed={autoRotate}
                 className={`inline-flex shrink-0 items-center justify-center rounded-full p-1.5 transition cursor-pointer ${
                   autoRotate
                     ? 'bg-[#4a6b5b] text-white'
@@ -640,7 +671,8 @@ export default function App() {
               </div>
             </div>
             <button
-              onClick={() => setMobileDrawer('outfit')}
+              onClick={(event) => openMobileDrawer('outfit', event)}
+              aria-haspopup="dialog"
               className="rounded-xl bg-[#c45531] px-4 py-2 text-xs font-bold text-white cursor-pointer"
             >
               Shop Look
@@ -650,7 +682,7 @@ export default function App() {
       )}
 
       {activeView === 'catalog' && (
-        <main className="flex-1">
+        <main id="fitcheck-main" tabIndex={-1} className="flex-1">
           <Suspense fallback={<div className="p-10 text-center text-xs font-medium text-[#6e6961]">Loading catalog…</div>}>
             <CatalogView
               gender={gender}
@@ -666,7 +698,7 @@ export default function App() {
       )}
 
       {activeView === 'paste' && (
-        <main className="flex-1">
+        <main id="fitcheck-main" tabIndex={-1} className="flex-1">
           <Suspense fallback={<div className="p-10 text-center text-xs font-medium text-[#6e6961]">Loading link converter…</div>}>
             <PasteLinkView
               gender={gender}
@@ -682,16 +714,12 @@ export default function App() {
 
       {/* Mobile Drawer Overlay */}
       {mobileDrawer && (
-        <div className="studio-drawer-overlay fixed inset-0 z-40 flex items-end lg:hidden">
+        <ModalSurface
+          label={mobileDrawer === 'body' ? 'Body Profile' : 'Outfit and Buy'}
+          className="studio-drawer-overlay flex items-end lg:hidden"
+          onDismiss={() => setMobileDrawer(null)}
+        >
           <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-black/40"
-            onClick={() => setMobileDrawer(null)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={mobileDrawer === 'body' ? 'Body Profile' : 'Outfit and Buy'}
             className="studio-mobile-drawer relative flex w-full flex-col rounded-t-3xl bg-[#f5f2ec] px-3 pt-2 shadow-2xl"
           >
             <div className="mb-2 flex shrink-0 justify-end">
@@ -699,6 +727,7 @@ export default function App() {
                 type="button"
                 onClick={() => setMobileDrawer(null)}
                 aria-label="Close drawer"
+                data-initial-focus
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#fdfcfa] shadow-sm"
               >
                 <X aria-hidden="true" className="h-5 w-5" />
@@ -757,7 +786,15 @@ export default function App() {
               )}
             </div>
           </div>
-        </div>
+          {mobileDrawer && toast && (
+            <div
+              role="status"
+              className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#1a1917] px-5 py-2.5 text-xs font-semibold text-[#fdfcfa] shadow-xl"
+            >
+              {toast}
+            </div>
+          )}
+        </ModalSurface>
       )}
 
       {/* Partner / Affiliate Settings Modal */}
@@ -765,6 +802,7 @@ export default function App() {
         <Suspense fallback={null}>
           <PartnerModal
             open={partnerOpen}
+            notification={toast}
             config={partnerConfig}
             clickLog={clickLog}
             onSaveConfig={(next) => {
@@ -782,8 +820,8 @@ export default function App() {
       )}
 
       {/* Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#1a1917] px-5 py-2.5 text-xs font-semibold text-[#fdfcfa] shadow-xl">
+      {toast && !mobileDrawer && !partnerOpen && (
+        <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#1a1917] px-5 py-2.5 text-xs font-semibold text-[#fdfcfa] shadow-xl">
           {toast}
         </div>
       )}

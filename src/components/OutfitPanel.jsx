@@ -95,7 +95,7 @@ export default function OutfitPanel({
     <aside className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#e5ded2] bg-[#fdfcfa]/95 shadow-sm">
       <div className="flex shrink-0 items-center justify-between border-b border-[#ece6dc] px-4 py-3">
         <div className="flex items-center gap-2">
-          <ShoppingBag className="h-4 w-4 text-[#c45531]" />
+          <ShoppingBag aria-hidden="true" className="h-4 w-4 text-[#c45531]" />
           <h2 className="text-sm font-bold tracking-tight text-[#1a1917]">Outfit &amp; Buy</h2>
         </div>
 
@@ -103,6 +103,7 @@ export default function OutfitPanel({
           <div className="flex rounded-lg border border-[#e5ded2] bg-[#f4efe7] p-0.5 text-[10px] font-semibold">
             <button
               onClick={() => onOutfitModeChange('separates')}
+              aria-pressed={activeOutfitMode === 'separates'}
               className={`rounded-md px-2 py-0.5 cursor-pointer max-lg:min-h-11 ${
                 activeOutfitMode === 'separates'
                   ? 'bg-[#1a1917] text-white'
@@ -113,6 +114,7 @@ export default function OutfitPanel({
             </button>
             <button
               onClick={() => onOutfitModeChange('dress')}
+              aria-pressed={activeOutfitMode === 'dress'}
               className={`rounded-md px-2 py-0.5 cursor-pointer max-lg:min-h-11 ${
                 activeOutfitMode === 'dress'
                   ? 'bg-[#1a1917] text-white'
@@ -134,6 +136,7 @@ export default function OutfitPanel({
                 <button
                   type="button"
                   onClick={() => setFocusSlot('top')}
+                  aria-pressed={effectiveFocusSlot === 'top'}
                   className={`flex-1 rounded-md py-1 transition cursor-pointer ${
                     effectiveFocusSlot === 'top'
                       ? 'bg-[#4a6b5b] text-white'
@@ -145,6 +148,7 @@ export default function OutfitPanel({
                 <button
                   type="button"
                   onClick={() => setFocusSlot('bottom')}
+                  aria-pressed={effectiveFocusSlot === 'bottom'}
                   className={`flex-1 rounded-md py-1 transition cursor-pointer ${
                     effectiveFocusSlot === 'bottom'
                       ? 'bg-[#4a6b5b] text-white'
@@ -159,7 +163,7 @@ export default function OutfitPanel({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#4a6b5b]">
-                  <Sparkles className="h-3 w-3" />
+                  <Sparkles aria-hidden="true" className="h-3 w-3" />
                   Smart Size Match
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
@@ -191,7 +195,7 @@ export default function OutfitPanel({
                   key={r}
                   className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-medium text-[#3f4f46]"
                 >
-                  <CheckCircle2 className="h-2.5 w-2.5 text-[#4a6b5b]" />
+                  <CheckCircle2 aria-hidden="true" className="h-2.5 w-2.5 text-[#4a6b5b]" />
                   {r}
                 </span>
               ))}
@@ -214,6 +218,7 @@ export default function OutfitPanel({
                 <button
                   key={opt.id}
                   onClick={() => onFitPrefChange(opt.id)}
+                  aria-pressed={active}
                   className={`rounded-lg border py-1.5 text-[11px] font-semibold transition cursor-pointer max-lg:min-h-11 ${
                     active
                       ? 'border-[#1a1917] bg-[#1a1917] text-white'
@@ -292,6 +297,8 @@ export default function OutfitPanel({
                       onClick={() =>
                         onCustomizeItem(item.slot, { color: sw.hex, customImage: null })
                       }
+                      aria-label={`${sw.name} for ${item.title}`}
+                      aria-pressed={!item.customImage && item.color?.toLowerCase() === sw.hex.toLowerCase()}
                       title={item.customImage ? `Replace photo with ${sw.name}` : `Try ${sw.name}`}
                       className={`h-4.5 w-4.5 rounded-full border cursor-pointer transition-transform ${
                         !item.customImage && item.color?.toLowerCase() === sw.hex.toLowerCase()
@@ -318,6 +325,7 @@ export default function OutfitPanel({
                     value={item.style || (GARMENT_STYLES[item.slot]?.[0]?.id ?? 'tshirt')}
                     onChange={(e) => onCustomizeItem(item.slot, { style: e.target.value })}
                     className="w-full rounded-lg border border-[#dfd8cc] bg-[#fdfcfa] px-2 py-1 text-[11px] font-medium text-[#3f3a34] outline-none cursor-pointer"
+                    aria-label={`Silhouette for ${item.title}`}
                     title="Change garment silhouette"
                   >
                     {(GARMENT_STYLES[item.slot] || [])
@@ -333,6 +341,7 @@ export default function OutfitPanel({
                     value={item.pattern || 'cotton'}
                     onChange={(e) => onCustomizeItem(item.slot, { pattern: e.target.value })}
                     className="w-full rounded-lg border border-[#dfd8cc] bg-[#fdfcfa] px-2 py-1 text-[11px] font-medium text-[#3f3a34] outline-none cursor-pointer"
+                    aria-label={`Fabric pattern for ${item.title}`}
                     title="Change fabric pattern"
                   >
                     {PATTERNS.map((pat) => (
@@ -346,6 +355,7 @@ export default function OutfitPanel({
                 {/* Primary Affiliate Buy Button */}
                 <a
                   href={aff.url}
+                  aria-label={`Buy on ${p.name}: ${item.title} (opens in a new tab)`}
                   target="_blank"
                   rel="noopener noreferrer sponsored"
                   onClick={() => onAffiliateClick(item, rec?.size)}
@@ -353,7 +363,7 @@ export default function OutfitPanel({
                   style={{ backgroundColor: p.id === 'meesho' ? '#7e22ce' : p.id === 'amazon' ? '#d97706' : p.id === 'flipkart' ? '#2563eb' : '#1a1917' }}
                 >
                   <span>Buy on {p.name}</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                 </a>
 
                 {partnerConfig.showCommissionBadges && (
@@ -389,7 +399,7 @@ export default function OutfitPanel({
               onClick={onSaveLook}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#1a1917]/20 bg-[#fdfcfa] py-2 text-xs font-semibold text-[#1a1917] transition hover:border-[#1a1917] cursor-pointer"
             >
-              <Bookmark className="h-3.5 w-3.5" />
+              <Bookmark aria-hidden="true" className="h-3.5 w-3.5" />
               Save Look
             </button>
             <button
@@ -432,10 +442,11 @@ export default function OutfitPanel({
                   </button>
                   <button
                     onClick={() => onDeleteLook(look.id)}
+                    aria-label={`Delete saved look ${look.name}`}
                     className="ml-2 text-[#9b9286] hover:text-[#c45531] cursor-pointer"
                     title="Delete saved look"
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <Trash2 aria-hidden="true" className="h-3 w-3" />
                   </button>
                 </div>
               ))}

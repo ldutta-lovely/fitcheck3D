@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Eye, IndianRupee, RotateCcw, Settings2, TrendingUp, X } from 'lucide-react';
 import { PLATFORMS } from '../types/schema';
+import ModalSurface from './ModalSurface';
 
 export default function PartnerModal({
   open,
+  notification,
   config,
   clickLog,
   onSaveConfig,
@@ -12,19 +14,11 @@ export default function PartnerModal({
 }) {
   const [tab, setTab] = useState('earnings'); // 'earnings' | 'settings'
   const [draft, setDraft] = useState(config);
+  const modalId = useId();
 
   useEffect(() => {
     if (open) setDraft(config);
   }, [open, config]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -43,17 +37,13 @@ export default function PartnerModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalSurface
+      labelledBy={`${modalId}-title`}
+      className="partner-dialog flex items-center justify-center p-4"
+      onDismiss={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Affiliate and Partner Console"
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e5ded2] bg-[#fdfcfa] shadow-2xl"
+        className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#e5ded2] bg-[#fdfcfa] shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#ece6dc] px-5 py-4">
@@ -62,7 +52,7 @@ export default function PartnerModal({
               <TrendingUp className="h-4.5 w-4.5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#1a1917]">
+              <h2 id={`${modalId}-title`} className="text-base font-bold text-[#1a1917]">
                 Affiliate &amp; Partner Console
               </h2>
               <p className="text-[11px] text-[#7a7369]">
@@ -71,10 +61,13 @@ export default function PartnerModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close Partner Console"
+            data-initial-focus
             className="rounded-lg p-1.5 text-[#6e6961] hover:bg-[#f4efe7] hover:text-[#1a1917] cursor-pointer"
           >
-            <X className="h-4.5 w-4.5" />
+            <X aria-hidden="true" className="h-4.5 w-4.5" />
           </button>
         </div>
 
@@ -82,6 +75,7 @@ export default function PartnerModal({
         <div className="flex gap-1 border-b border-[#ece6dc] bg-[#faf7f2] px-5 pt-2">
           <button
             onClick={() => setTab('earnings')}
+            aria-pressed={tab === 'earnings'}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-bold transition cursor-pointer ${
               tab === 'earnings'
                 ? 'border-[#c45531] text-[#1a1917]'
@@ -93,6 +87,7 @@ export default function PartnerModal({
           </button>
           <button
             onClick={() => setTab('settings')}
+            aria-pressed={tab === 'settings'}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-bold transition cursor-pointer ${
               tab === 'settings'
                 ? 'border-[#c45531] text-[#1a1917]'
@@ -170,6 +165,7 @@ export default function PartnerModal({
                   {clickLog.length > 0 && (
                     <button
                       onClick={onClearLogs}
+                      aria-label="Clear affiliate click log"
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8a8277] hover:text-[#c45531] cursor-pointer"
                     >
                       <RotateCcw className="h-3 w-3" />
@@ -225,10 +221,11 @@ export default function PartnerModal({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="text-[11px] font-bold text-[#3f3a34]">
+                  <label htmlFor={`${modalId}-amazon-tag`} className="text-[11px] font-bold text-[#3f3a34]">
                     Amazon Associates Tag
                   </label>
                   <input
+                    id={`${modalId}-amazon-tag`}
                     value={draft.amazonTag}
                     onChange={(e) => setDraft({ ...draft, amazonTag: e.target.value })}
                     placeholder="yourtag-21"
@@ -237,10 +234,11 @@ export default function PartnerModal({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-[#3f3a34]">
+                  <label htmlFor={`${modalId}-cuelinks-pid`} className="text-[11px] font-bold text-[#3f3a34]">
                     Cuelinks PID (Myntra &amp; more)
                   </label>
                   <input
+                    id={`${modalId}-cuelinks-pid`}
                     value={draft.cuelinksPid}
                     onChange={(e) => setDraft({ ...draft, cuelinksPid: e.target.value })}
                     placeholder="123456"
@@ -249,10 +247,11 @@ export default function PartnerModal({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-[#3f3a34]">
+                  <label htmlFor={`${modalId}-admitad-code`} className="text-[11px] font-bold text-[#3f3a34]">
                     Admitad Campaign Code (Flipkart)
                   </label>
                   <input
+                    id={`${modalId}-admitad-code`}
                     value={draft.admitadCode}
                     onChange={(e) => setDraft({ ...draft, admitadCode: e.target.value })}
                     placeholder="your-admitad-code"
@@ -261,10 +260,11 @@ export default function PartnerModal({
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-[#3f3a34]">
+                  <label htmlFor={`${modalId}-meesho-id`} className="text-[11px] font-bold text-[#3f3a34]">
                     Meesho Creator / EarnKaro ID
                   </label>
                   <input
+                    id={`${modalId}-meesho-id`}
                     value={draft.meeshoCreatorId}
                     onChange={(e) => setDraft({ ...draft, meeshoCreatorId: e.target.value })}
                     placeholder="creator-handle"
@@ -274,15 +274,17 @@ export default function PartnerModal({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-[#3f3a34]">
+                <label htmlFor={`${modalId}-fallback-template`} className="text-[11px] font-bold text-[#3f3a34]">
                   Generic Fallback Template (other stores)
                 </label>
                 <input
+                  id={`${modalId}-fallback-template`}
+                  aria-describedby={`${modalId}-template-help`}
                   value={draft.customTemplate}
                   onChange={(e) => setDraft({ ...draft, customTemplate: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-[#dfd8cc] bg-[#faf7f2] px-3 py-2 text-xs font-mono text-[#1a1917] outline-none focus:border-[#c45531]"
                 />
-                <span className="mt-1 block text-[10px] text-[#8a8277]">
+                <span id={`${modalId}-template-help`} className="mt-1 block text-[10px] text-[#8a8277]">
                   Use <code className="font-mono">{'{url}'}</code> as placeholder for the destination URL.
                 </span>
               </div>
@@ -322,6 +324,14 @@ export default function PartnerModal({
           )}
         </div>
       </div>
-    </div>
+      {notification && (
+        <div
+          role="status"
+          className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#1a1917] px-5 py-2.5 text-xs font-semibold text-[#fdfcfa] shadow-xl"
+        >
+          {notification}
+        </div>
+      )}
+    </ModalSurface>
   );
 }

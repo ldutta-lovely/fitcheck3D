@@ -23,7 +23,7 @@ export default function TopBar({
         className="flex items-center gap-2.5 text-left group cursor-pointer"
       >
         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a1917] text-[#fdfcfa] shadow-sm transition-transform group-hover:scale-105">
-          <Sparkles className="h-4.5 w-4.5" />
+          <Sparkles aria-hidden="true" className="h-4.5 w-4.5" />
         </div>
         <div>
           <div className="font-display text-xl leading-none tracking-tight text-[#1a1917]">
@@ -36,7 +36,7 @@ export default function TopBar({
       </button>
 
       {/* Center Nav */}
-      <nav className="hidden md:flex items-center gap-1 rounded-full border border-[#e5ded2] bg-[#f4efe7] p-1">
+      <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 rounded-full border border-[#e5ded2] bg-[#f4efe7] p-1">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeView === item.id;
@@ -44,13 +44,14 @@ export default function TopBar({
             <button
               key={item.id}
               onClick={() => onViewChange(item.id)}
+              aria-current={active ? 'page' : undefined}
               className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                 active
                   ? 'bg-[#1a1917] text-[#fdfcfa] shadow-sm'
                   : 'text-[#5b554c] hover:text-[#1a1917]'
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon aria-hidden="true" className="h-3.5 w-3.5" />
               {item.label}
             </button>
           );
@@ -67,6 +68,7 @@ export default function TopBar({
               <button
                 key={g}
                 onClick={() => onGenderChange(g)}
+                aria-pressed={active}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
                   active
                     ? 'bg-[#fdfcfa] text-[#1a1917] shadow-xs'
@@ -84,16 +86,18 @@ export default function TopBar({
           title="Copy shareable link with your body & outfit"
           className="hidden sm:flex items-center gap-1.5 rounded-full border border-[#e5ded2] bg-[#fdfcfa] px-3 py-1.5 text-xs font-semibold text-[#1a1917] transition hover:border-[#1a1917] cursor-pointer"
         >
-          <Share2 className="h-3.5 w-3.5" />
+          <Share2 aria-hidden="true" className="h-3.5 w-3.5" />
           <span>Share</span>
         </button>
 
         <button
           onClick={onOpenPartner}
+          aria-label="Partner Console"
+          aria-haspopup="dialog"
           className="flex items-center gap-1.5 rounded-full border border-[#c45531]/30 bg-[#c45531]/8 px-3 py-1.5 text-xs font-semibold text-[#a64324] transition hover:bg-[#c45531]/15 cursor-pointer"
           title="Configure affiliate tags & view estimated commission earnings"
         >
-          <TrendingUp className="h-3.5 w-3.5" />
+          <TrendingUp aria-hidden="true" className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Partner</span>
           {clickCount > 0 && (
             <span className="rounded-full bg-[#c45531] px-1.5 py-0.2 text-[10px] font-bold text-white">
