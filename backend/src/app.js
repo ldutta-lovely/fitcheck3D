@@ -10,13 +10,14 @@ import { createAffiliateRouter } from './routes/affiliate.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createClicksRouter } from './routes/clicks.js';
 import { createLooksRouter } from './routes/looks.js';
+import { createParseUrlRouter } from './routes/parseUrl.js';
 import { createProfilesRouter } from './routes/profiles.js';
 import { createSizeChartsRouter } from './routes/sizeCharts.js';
 
 /**
  * Builds the Express application with Days 1–5 routes, CORS, security headers, and error handling.
  */
-export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimit } = {}) {
+export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimit, fetchImpl } = {}) {
   const activeStore = store || createStore({ env });
   const { requireAuth, optionalAuth } = createAuthMiddleware(env.authSecret);
   const useRateLimit = enableRateLimit ?? env.nodeEnv !== 'test';
@@ -117,6 +118,7 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
   app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
   app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
+  app.use('/api/parse-url', clickLimiter, createParseUrlRouter({ fetchImpl }));
   app.use('/api', clickLimiter, createClicksRouter({ store: activeStore, optionalAuth }));
 
   app.use((req, res) => {
