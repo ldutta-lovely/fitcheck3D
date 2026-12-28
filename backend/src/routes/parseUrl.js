@@ -6,12 +6,27 @@ import {
   fetchAndExtractMetadata,
   isSupportedRetailerPlatform,
 } from '../services/metadataExtractor.js';
+import { inferGarmentFromText } from '../services/slugClassifier.js';
 import {
   isPlainObject,
   PLATFORM_DEFAULT_RATES,
   VALID_GENDERS,
   validateHttpUrl,
 } from '../utils/validators.js';
+
+function computeParseConfidence({ metaOk, meta, inferred }) {
+  let score = 35;
+  if (metaOk) score += 30;
+  if (meta.price !== null && meta.price !== undefined) score += 15;
+  if (meta.brand) score += 10;
+  if (meta.thumbnailUrl) score += 5;
+  if (inferred.matchedStyle) score += 15;
+  if (inferred.matchedColor) score += 5;
+  score = Math.min(98, score);
+
+  const level = score >= 75 ? 'high' : score >= 50 ? 'medium' : 'low';
+  return { confidence: level, confidenceScore: score };
+}
 
 export function createParseUrlRouter({ fetchImpl } = {}) {
   const router = express.Router();
@@ -52,18 +67,25 @@ export function createParseUrlRouter({ fetchImpl } = {}) {
 
       const metaResult = await fetchAndExtractMetadata(cleanUrl, { fetchImpl });
       const meta = metaResult.data || {};
+      const inferred = inferGarmentFromText({
+        url: cleanUrl,
+        titleText: meta.title || null,
+        platform,
+        fallbackGender,
+      });
 
       const idHash = crypto.createHash('sha256').update(cleanUrl).digest('hex').slice(0, 12);
+      const title = meta.title || inferred.slugTitle;
       const item = {
         id: `parsed-${idHash}`,
-        title: meta.title || `${platform.charAt(0).toUpperCase() + platform.slice(1)} Product`,
+        title,
         brand: meta.brand ?? null,
         platform,
-        gender: fallbackGender,
-        slot: 'top',
-        style: 'tshirt',
-        color: '#4b6e8c',
-        pattern: 'cotton',
+        gender: inferred.gender,
+        slot: inferred.slot,
+        style: inferred.style,
+        color: inferred.color,
+        pattern: inferred.pattern,
         price: meta.price ?? null,
         currency: 'INR',
         commissionRate: PLATFORM_DEFAULT_RATES[platform] ?? null,
@@ -72,9 +94,42 @@ export function createParseUrlRouter({ fetchImpl } = {}) {
         isCustom: true,
       };
 
+      const source = metaResult.ok
+        ? meta.price !== null && meta.brand
+          ? 'live_metadata'
+          : 'hybrid'
+        : 'slug_fallback';
+
+      const { confidence, confidenceScore } = computeParseConfidence({
+        metaOk: metaResult.ok,
+        meta,
+        inferred,
+      });
+
+      const missingFields = [];
+      if (item.brand === null) missingFields.push('brand');
+      if (item.price === null) missingFields.push('price');
+      if (item.thumbnailUrl === null) missingFields.push('thumbnailUrl');
+
+      const warnings = [];
+      if (!metaResult.ok) {
+        warnings.push(`Retailer metadata unavailable (${metaResult.reason || 'blocked'}); inferred garment attributes from URL slug.`);
+      }
+      if (!inferred.matchedStyle) {
+        warnings.push('Garment silhouette defaulted to crew t-shirt; user can adjust slot/style before saving.');
+      }
+
       return res.status(200).json({
         item,
-        source: metaResult.ok ? 'live_metadata' : 'url_only',
+        source,
+        confidence,
+        confidenceScore,
+        inferredFields: inferred.inferredFields,
+        missingFields,
+        warnings,
+        hints: {
+          brand: inferred.inferredBrand ?? null,
+        },
         metadataStatus: metaResult.ok ? 'extracted' : metaResult.reason || 'unavailable',
       });
     } catch (err) {

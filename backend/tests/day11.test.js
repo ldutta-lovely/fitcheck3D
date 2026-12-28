@@ -100,7 +100,7 @@ test('POST /api/parse-url parses supported URLs, rejects unsupported retailers, 
     });
     assert.equal(blockedRes.status, 200);
     const blockedBody = await blockedRes.json();
-    assert.equal(blockedBody.source, 'url_only');
+    assert.equal(blockedBody.source, 'slug_fallback');
     assert.equal(blockedBody.item.price, null);
 
     // Tracking query params canonicalize to same parsed item ID, and protocol-relative images resolve
