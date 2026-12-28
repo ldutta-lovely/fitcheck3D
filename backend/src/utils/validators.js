@@ -27,6 +27,18 @@ export function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Normalizes a single query parameter: returns null if omitted/empty, or error if repeated as an array.
+ */
+export function readQueryParam(raw, name = 'parameter') {
+  if (raw === undefined || raw === null) return { ok: true, value: null };
+  if (Array.isArray(raw)) {
+    return { ok: false, error: `${name} query parameter must not be repeated` };
+  }
+  const str = String(raw).trim();
+  return str === '' ? { ok: true, value: null } : { ok: true, value: str };
+}
+
 function isPrivateOrLocalHostname(hostname) {
   const h = hostname.toLowerCase();
   if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
@@ -200,8 +212,14 @@ export function validateProfileInput(body, { partial = false } = {}) {
     else data.customMeasurements = cmCheck.value;
   }
 
-  if (!partial || body.isDefault !== undefined) {
-    data.isDefault = Boolean(body.isDefault);
+  if (body.isDefault !== undefined) {
+    if (typeof body.isDefault !== 'boolean') {
+      errors.push('isDefault must be a boolean');
+    } else {
+      data.isDefault = body.isDefault;
+    }
+  } else if (!partial) {
+    data.isDefault = false;
   }
 
   return errors.length ? { ok: false, errors } : { ok: true, data };

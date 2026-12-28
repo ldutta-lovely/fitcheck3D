@@ -37,18 +37,18 @@ export function createApp({
 
   app.disable('x-powered-by');
   app.use(helmet());
+  const hasWildcardOrigin = env.corsOrigins.includes('*');
   app.use(
     cors({
       origin(origin, callback) {
-        // Allow non-browser clients (curl/tests) and configured web origins
-        if (!origin || env.corsOrigins.includes('*') || env.corsOrigins.includes(origin)) {
-          return callback(null, true);
-        }
+        if (!origin) return callback(null, true);
+        if (hasWildcardOrigin) return callback(null, '*');
+        if (env.corsOrigins.includes(origin)) return callback(null, true);
         return callback(null, false);
       },
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization'],
-      credentials: true,
+      credentials: !hasWildcardOrigin,
     })
   );
   app.use(express.json({ limit: '1mb' }));

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { hashIp } from '../utils/security.js';
-import { VALID_PLATFORMS, validateClickInput } from '../utils/validators.js';
+import { readQueryParam, VALID_PLATFORMS, validateClickInput } from '../utils/validators.js';
 
 export function createClicksRouter({ store, optionalAuth }) {
   const router = express.Router();
@@ -43,12 +43,15 @@ export function createClicksRouter({ store, optionalAuth }) {
 
   router.get('/stats', async (req, res, next) => {
     try {
-      const daysRaw = req.query.days !== undefined ? Number(req.query.days) : 30;
-      const limitRaw = req.query.limit !== undefined ? Number(req.query.limit) : 20;
-      const platform =
-        typeof req.query.platform === 'string' && req.query.platform.trim()
-          ? req.query.platform.trim().toLowerCase()
-          : null;
+      const daysP = readQueryParam(req.query.days, 'days');
+      const limitP = readQueryParam(req.query.limit, 'limit');
+      const platP = readQueryParam(req.query.platform, 'platform');
+      for (const p of [daysP, limitP, platP]) {
+        if (!p.ok) return res.status(400).json({ error: p.error, code: 'VALIDATION_ERROR' });
+      }
+      const daysRaw = daysP.value !== null ? Number(daysP.value) : 30;
+      const limitRaw = limitP.value !== null ? Number(limitP.value) : 20;
+      const platform = platP.value ? platP.value.toLowerCase() : null;
 
       if (!Number.isInteger(daysRaw) || daysRaw < 1 || daysRaw > 365) {
         return res.status(400).json({

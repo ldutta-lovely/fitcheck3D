@@ -332,48 +332,65 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
     },
 
     async updateLook(id, userId, patch) {
-      const existing = await this.findLookById(id, userId);
-      if (!existing) return null;
-      const merged = { ...existing, ...patch };
-      const res = await pool.query(
-        `UPDATE saved_looks SET
-          profile_id = $3,
-          name = $4,
-          swatch = $5,
-          gender = $6,
-          height_cm = $7,
-          weight_kg = $8,
-          shape = $9,
-          skin_tone_id = $10,
-          fit_pref = $11,
-          active_outfit_mode = $12,
-          custom_measurements = $13::jsonb,
-          top_item = $14::jsonb,
-          bottom_item = $15::jsonb,
-          dress_item = $16::jsonb,
-          updated_at = NOW()
-        WHERE id = $1 AND user_id = $2
-        RETURNING *`,
-        [
-          id,
-          userId,
-          merged.profileId ?? null,
-          merged.name,
-          merged.swatch,
-          merged.gender,
-          merged.heightCm,
-          merged.weightKg,
-          merged.shape,
-          merged.skinToneId,
-          merged.fitPref,
-          merged.activeOutfitMode,
-          merged.customMeasurements ? JSON.stringify(merged.customMeasurements) : null,
-          merged.topItem ? JSON.stringify(merged.topItem) : null,
-          merged.bottomItem ? JSON.stringify(merged.bottomItem) : null,
-          merged.dressItem ? JSON.stringify(merged.dressItem) : null,
-        ]
-      );
-      return mapLookRow(res.rows[0]);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existingRes = await client.query(
+          `SELECT * FROM saved_looks WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+          [id, userId]
+        );
+        if (existingRes.rowCount === 0) {
+          await client.query('ROLLBACK');
+          return null;
+        }
+        const existing = mapLookRow(existingRes.rows[0]);
+        const merged = { ...existing, ...patch };
+        const res = await client.query(
+          `UPDATE saved_looks SET
+            profile_id = $3,
+            name = $4,
+            swatch = $5,
+            gender = $6,
+            height_cm = $7,
+            weight_kg = $8,
+            shape = $9,
+            skin_tone_id = $10,
+            fit_pref = $11,
+            active_outfit_mode = $12,
+            custom_measurements = $13::jsonb,
+            top_item = $14::jsonb,
+            bottom_item = $15::jsonb,
+            dress_item = $16::jsonb,
+            updated_at = NOW()
+          WHERE id = $1 AND user_id = $2
+          RETURNING *`,
+          [
+            id,
+            userId,
+            merged.profileId ?? null,
+            merged.name,
+            merged.swatch,
+            merged.gender,
+            merged.heightCm,
+            merged.weightKg,
+            merged.shape,
+            merged.skinToneId,
+            merged.fitPref,
+            merged.activeOutfitMode,
+            merged.customMeasurements ? JSON.stringify(merged.customMeasurements) : null,
+            merged.topItem ? JSON.stringify(merged.topItem) : null,
+            merged.bottomItem ? JSON.stringify(merged.bottomItem) : null,
+            merged.dressItem ? JSON.stringify(merged.dressItem) : null,
+          ]
+        );
+        await client.query('COMMIT');
+        return mapLookRow(res.rows[0]);
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
     },
 
     async deleteLook(id, userId) {
@@ -544,9 +561,12 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
         clauses.push(`price_inr <= $${params.length}`);
       }
       if (q) {
-        params.push(`%${q}%`);
+        const escapedQ = q.replace(/[\\%_]/g, '\\$&');
+        params.push(`%${escapedQ}%`);
         const idx = params.length;
-        clauses.push(`(title ILIKE $${idx} OR brand ILIKE $${idx} OR COALESCE(fabric, '') ILIKE $${idx} OR style ILIKE $${idx})`);
+        clauses.push(
+          `(title ILIKE $${idx} ESCAPE '\\' OR brand ILIKE $${idx} ESCAPE '\\' OR COALESCE(fabric, '') ILIKE $${idx} ESCAPE '\\' OR style ILIKE $${idx} ESCAPE '\\')`
+        );
       }
 
       const orderMap = {

@@ -2,6 +2,7 @@ import express from 'express';
 import { rewriteAffiliateUrl } from '../services/affiliateRewriter.js';
 import { matchBrandSize } from '../services/sizeEngine.js';
 import {
+  readQueryParam,
   VALID_FIT_PREFS,
   VALID_GENDERS,
   VALID_PLATFORMS,
@@ -63,18 +64,28 @@ export function createCatalogRouter({ store, env }) {
 
   router.get('/', async (req, res, next) => {
     try {
-      const gender = req.query.gender ? String(req.query.gender).toLowerCase() : null;
-      const platform = req.query.platform ? String(req.query.platform).toLowerCase() : null;
-      const slot = req.query.slot ? String(req.query.slot).toLowerCase() : null;
-      const style = req.query.style ? String(req.query.style).trim().toLowerCase() : null;
-      const brand = req.query.brand ? String(req.query.brand).trim() : null;
-      const q = req.query.q ? String(req.query.q).trim().slice(0, 100) : null;
-      const sort = req.query.sort ? String(req.query.sort).toLowerCase() : 'relevance';
+      const qFields = ['gender', 'platform', 'slot', 'style', 'brand', 'q', 'sort', 'page', 'limit', 'minPrice', 'maxPrice', 'fitPref', 'includeSizeCharts', 'chestCm', 'waistCm', 'hipCm'];
+      const qp = {};
+      for (const name of qFields) {
+        const parsedParam = readQueryParam(req.query[name], name);
+        if (!parsedParam.ok) {
+          return res.status(400).json({ error: parsedParam.error, code: 'VALIDATION_ERROR' });
+        }
+        qp[name] = parsedParam.value;
+      }
 
-      const page = req.query.page !== undefined ? Number(req.query.page) : 1;
-      const limit = req.query.limit !== undefined ? Number(req.query.limit) : 24;
-      const minPrice = req.query.minPrice !== undefined ? Number(req.query.minPrice) : null;
-      const maxPrice = req.query.maxPrice !== undefined ? Number(req.query.maxPrice) : null;
+      const gender = qp.gender ? qp.gender.toLowerCase() : null;
+      const platform = qp.platform ? qp.platform.toLowerCase() : null;
+      const slot = qp.slot ? qp.slot.toLowerCase() : null;
+      const style = qp.style ? qp.style.toLowerCase() : null;
+      const brand = qp.brand;
+      const q = qp.q ? qp.q.slice(0, 100) : null;
+      const sort = qp.sort ? qp.sort.toLowerCase() : 'relevance';
+
+      const page = qp.page !== null ? Number(qp.page) : 1;
+      const limit = qp.limit !== null ? Number(qp.limit) : 24;
+      const minPrice = qp.minPrice !== null ? Number(qp.minPrice) : null;
+      const maxPrice = qp.maxPrice !== null ? Number(qp.maxPrice) : null;
 
       if (gender && !VALID_GENDERS.includes(gender)) {
         return res.status(400).json({ error: 'gender must be female or male', code: 'VALIDATION_ERROR' });
@@ -105,20 +116,20 @@ export function createCatalogRouter({ store, env }) {
       }
 
       const measCheck = validateCustomMeasurements({
-        chest: req.query.chestCm,
-        waist: req.query.waistCm,
-        hip: req.query.hipCm,
+        chest: qp.chestCm,
+        waist: qp.waistCm,
+        hip: qp.hipCm,
       });
       if (!measCheck.ok) {
         return res.status(400).json({ error: measCheck.error, code: 'VALIDATION_ERROR' });
       }
 
-      const fitPref = req.query.fitPref ? String(req.query.fitPref).toLowerCase() : 'regular';
+      const fitPref = qp.fitPref ? qp.fitPref.toLowerCase() : 'regular';
       if (!VALID_FIT_PREFS.includes(fitPref)) {
         return res.status(400).json({ error: `fitPref must be one of: ${VALID_FIT_PREFS.join(', ')}`, code: 'VALIDATION_ERROR' });
       }
 
-      const includeSizeCharts = String(req.query.includeSizeCharts || 'false').toLowerCase() === 'true';
+      const includeSizeCharts = String(qp.includeSizeCharts || 'false').toLowerCase() === 'true';
       const meas = measCheck.value;
 
       const result = await store.listCatalogItems({

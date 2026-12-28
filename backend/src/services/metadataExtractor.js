@@ -171,9 +171,17 @@ export function extractMetadataFromHtml(html, baseUrl = null) {
   let offer = ld?.offers;
   if (Array.isArray(offer)) offer = offer[0];
   if (offer?.offers && Array.isArray(offer.offers)) offer = offer.offers[0];
-  const price =
+  const rawCurrency =
+    offer?.priceCurrency ||
+    meta.get('product:price:currency') ||
+    meta.get('og:price:currency') ||
+    null;
+  const priceCurrency = rawCurrency ? String(rawCurrency).trim().toUpperCase() : null;
+  const parsedPrice =
     parsePriceNumber(offer?.price ?? offer?.lowPrice) ??
     parsePriceNumber(meta.get('product:price:amount') || meta.get('og:price:amount') || meta.get('price'));
+  const currencyRejected = Boolean(priceCurrency && priceCurrency !== 'INR' && parsedPrice !== null);
+  const price = currencyRejected ? null : parsedPrice;
 
   let ldImage = null;
   if (typeof ld?.image === 'string') ldImage = ld.image;
@@ -195,6 +203,7 @@ export function extractMetadataFromHtml(html, baseUrl = null) {
     title: title ? title.slice(0, 200) : null,
     brand: brand ? brand.slice(0, 80) : null,
     price,
+    ignoredCurrency: currencyRejected ? priceCurrency : null,
     thumbnailUrl,
     description: description ? description.slice(0, 400) : null,
   };
@@ -255,20 +264,22 @@ export async function fetchAndExtractMetadata(
   }
 
   const res = fetchResult.response;
+  const finalUrl = fetchResult.finalUrl || url;
   if (!res.ok) {
-    return { ok: false, reason: `HTTP_${res.status}`, status: res.status };
+    return { ok: false, reason: `HTTP_${res.status}`, status: res.status, finalUrl };
   }
 
   const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
   if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml+xml')) {
-    return { ok: false, reason: 'NON_HTML_RESPONSE', status: res.status };
+    return { ok: false, reason: 'NON_HTML_RESPONSE', status: res.status, finalUrl };
   }
 
   const html = await readBoundedText(res, maxBytes);
-  const extracted = extractMetadataFromHtml(html, fetchResult.finalUrl || url);
+  const extracted = extractMetadataFromHtml(html, finalUrl);
   return {
     ok: Boolean(extracted.title || extracted.price !== null || extracted.thumbnailUrl),
     status: res.status,
+    finalUrl,
     data: extracted,
   };
 }

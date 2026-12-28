@@ -1,5 +1,5 @@
 import express from 'express';
-import { isShapeValidForGender, isUuid, validateLookInput } from '../utils/validators.js';
+import { isShapeValidForGender, isUuid, readQueryParam, validateLookInput } from '../utils/validators.js';
 
 export function createLooksRouter({ store, requireAuth }) {
   const router = express.Router();
@@ -7,8 +7,12 @@ export function createLooksRouter({ store, requireAuth }) {
 
   router.get('/', async (req, res, next) => {
     try {
-      const limitRaw = req.query.limit !== undefined ? Number(req.query.limit) : 50;
-      const offsetRaw = req.query.offset !== undefined ? Number(req.query.offset) : 0;
+      const limitP = readQueryParam(req.query.limit, 'limit');
+      const offsetP = readQueryParam(req.query.offset, 'offset');
+      if (!limitP.ok) return res.status(400).json({ error: limitP.error, code: 'VALIDATION_ERROR' });
+      if (!offsetP.ok) return res.status(400).json({ error: offsetP.error, code: 'VALIDATION_ERROR' });
+      const limitRaw = limitP.value !== null ? Number(limitP.value) : 50;
+      const offsetRaw = offsetP.value !== null ? Number(offsetP.value) : 0;
       if (!Number.isInteger(limitRaw) || limitRaw < 1 || limitRaw > 100) {
         return res.status(400).json({ error: 'limit must be an integer between 1 and 100', code: 'VALIDATION_ERROR' });
       }

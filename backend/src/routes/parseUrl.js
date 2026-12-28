@@ -84,20 +84,39 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         skipDnsCheck: skipDnsCheck ?? env?.nodeEnv === 'test',
       });
       const meta = metaResult.data || {};
+
+      // Use resolved destination URL after safe redirects (e.g., amzn.to / fkrt.it short links)
+      let resolvedUrl = cleanUrl;
+      let resolvedPlatform = platform;
+      if (metaResult.finalUrl && metaResult.finalUrl !== cleanUrl) {
+        const destCheck = validateHttpUrl(metaResult.finalUrl);
+        if (destCheck.ok) {
+          const destPlatform = detectPlatformFromUrl(destCheck.url);
+          if (!isSupportedRetailerPlatform(destPlatform)) {
+            return res.status(422).json({
+              error: 'Redirected destination is not a supported retailer.',
+              code: 'UNSUPPORTED_RETAILER',
+            });
+          }
+          resolvedUrl = canonicalizeProductUrl(destCheck.url);
+          resolvedPlatform = destPlatform;
+        }
+      }
+
       const inferred = inferGarmentFromText({
-        url: cleanUrl,
+        url: resolvedUrl,
         titleText: meta.title || null,
-        platform,
+        platform: resolvedPlatform,
         fallbackGender,
       });
 
-      const idHash = crypto.createHash('sha256').update(cleanUrl).digest('hex').slice(0, 12);
+      const idHash = crypto.createHash('sha256').update(resolvedUrl).digest('hex').slice(0, 12);
       const title = meta.title || inferred.slugTitle;
       const item = {
         id: `parsed-${idHash}`,
         title,
         brand: meta.brand ?? null,
-        platform,
+        platform: resolvedPlatform,
         gender: inferred.gender,
         slot: inferred.slot,
         style: inferred.style,
@@ -105,8 +124,8 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         pattern: inferred.pattern,
         price: meta.price ?? null,
         currency: 'INR',
-        commissionRate: PLATFORM_DEFAULT_RATES[platform] ?? null,
-        url: cleanUrl,
+        commissionRate: PLATFORM_DEFAULT_RATES[resolvedPlatform] ?? null,
+        url: resolvedUrl,
         thumbnailUrl: meta.thumbnailUrl ?? null,
         isCustom: true,
       };
@@ -131,6 +150,9 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
       const warnings = [];
       if (!metaResult.ok) {
         warnings.push(`Retailer metadata unavailable (${metaResult.reason || 'blocked'}); inferred garment attributes from URL slug.`);
+      }
+      if (meta.ignoredCurrency) {
+        warnings.push(`Non-INR currency (${meta.ignoredCurrency}) omitted so INR pricing is not misrepresented.`);
       }
       if (!inferred.matchedStyle) {
         warnings.push('Garment silhouette defaulted to crew t-shirt; user can adjust slot/style before saving.');
@@ -157,7 +179,7 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         await store.upsertCachedParsedUrl({
           cacheKey,
           itemId: item.id,
-          platform,
+          platform: resolvedPlatform,
           payload: responsePayload,
           source,
           confidence,

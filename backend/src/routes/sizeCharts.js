@@ -2,6 +2,7 @@ import express from 'express';
 import { matchBrandSize } from '../services/sizeEngine.js';
 import {
   isPlainObject,
+  readQueryParam,
   VALID_FIT_PREFS,
   VALID_GENDERS,
   validateCustomMeasurements,
@@ -14,9 +15,15 @@ export function createSizeChartsRouter({ store }) {
 
   router.get('/', async (req, res, next) => {
     try {
-      const brand = req.query.brand ? String(req.query.brand).trim() : null;
-      const gender = req.query.gender ? String(req.query.gender).toLowerCase() : null;
-      const slot = req.query.slot ? String(req.query.slot).toLowerCase() : null;
+      const brandP = readQueryParam(req.query.brand, 'brand');
+      const genderP = readQueryParam(req.query.gender, 'gender');
+      const slotP = readQueryParam(req.query.slot, 'slot');
+      for (const p of [brandP, genderP, slotP]) {
+        if (!p.ok) return res.status(400).json({ error: p.error, code: 'VALIDATION_ERROR' });
+      }
+      const brand = brandP.value;
+      const gender = genderP.value ? genderP.value.toLowerCase() : null;
+      const slot = slotP.value ? slotP.value.toLowerCase() : null;
 
       if (gender && !VALID_GENDERS.includes(gender)) {
         return res.status(400).json({ error: 'gender must be female or male', code: 'VALIDATION_ERROR' });
