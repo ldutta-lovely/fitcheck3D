@@ -37,5 +37,9 @@ export function getEnv(source = process.env) {
     storageMode,
     authSecret,
     authTtlSeconds,
+    amazonTag: (source.AMAZON_TAG || 'fitcheck3d-21').trim(),
+    cuelinksPid: (source.CUELINKS_PID || 'FITCHECK_PID').trim(),
+    admitadCode: (source.ADMITAD_CODE || 'fitcheck3d').trim(),
+    meeshoCreatorId: (source.MEESHO_CREATOR_ID || 'fitcheck3d').trim(),
   };
 }

@@ -76,6 +76,50 @@ function mapClickRow(row) {
   };
 }
 
+function mapSizeChartRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    brand: row.brand,
+    gender: row.gender,
+    slot: row.slot,
+    sizeLabel: row.size_label,
+    chestMinCm: row.chest_min_cm !== null ? Number(row.chest_min_cm) : null,
+    chestMaxCm: row.chest_max_cm !== null ? Number(row.chest_max_cm) : null,
+    waistMinCm: row.waist_min_cm !== null ? Number(row.waist_min_cm) : null,
+    waistMaxCm: row.waist_max_cm !== null ? Number(row.waist_max_cm) : null,
+    hipMinCm: row.hip_min_cm !== null ? Number(row.hip_min_cm) : null,
+    hipMaxCm: row.hip_max_cm !== null ? Number(row.hip_max_cm) : null,
+    sourceUrl: row.source_url ?? null,
+  };
+}
+
+function mapCatalogRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    externalId: row.external_id ?? null,
+    title: row.title,
+    brand: row.brand,
+    platform: row.platform,
+    gender: row.gender,
+    slot: row.slot,
+    style: row.style,
+    color: row.color ?? null,
+    pattern: row.pattern ?? 'cotton',
+    priceInr: Number(row.price_inr),
+    mrpInr: row.mrp_inr !== null ? Number(row.mrp_inr) : null,
+    rating: row.rating !== null ? Number(row.rating) : null,
+    commissionRate: Number(row.commission_rate),
+    fabric: row.fabric ?? null,
+    productUrl: row.product_url,
+    imageUrl: row.image_url ?? null,
+    sizeChartBrand: row.size_chart_brand ?? 'Standard',
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+  };
+}
+
 /**
  * Parameterized PostgreSQL repository store.
  */
@@ -430,6 +474,117 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
         })),
         recentClicks: recentRes.rows.map(mapClickRow),
       };
+    },
+
+    async listBrandSizeCharts({ brand = null, gender = null, slot = null } = {}) {
+      const clauses = [];
+      const params = [];
+      if (brand) {
+        params.push(brand);
+        clauses.push(`LOWER(brand) = LOWER($${params.length})`);
+      }
+      if (gender) {
+        params.push(gender);
+        clauses.push(`gender = $${params.length}`);
+      }
+      if (slot) {
+        params.push(slot);
+        clauses.push(`slot = $${params.length}`);
+      }
+      const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+      const res = await pool.query(
+        `SELECT * FROM brand_size_charts ${where}
+         ORDER BY brand ASC, gender ASC, slot ASC, COALESCE(chest_min_cm, waist_min_cm, hip_min_cm, 0) ASC`,
+        params
+      );
+      return res.rows.map(mapSizeChartRow);
+    },
+
+    async listCatalogItems({
+      gender = null,
+      platform = null,
+      slot = null,
+      style = null,
+      brand = null,
+      q = null,
+      minPrice = null,
+      maxPrice = null,
+      sort = 'relevance',
+      page = 1,
+      limit = 24,
+    } = {}) {
+      const clauses = ['is_active = TRUE'];
+      const params = [];
+      if (gender) {
+        params.push(gender);
+        clauses.push(`gender = $${params.length}`);
+      }
+      if (platform) {
+        params.push(platform);
+        clauses.push(`platform = $${params.length}`);
+      }
+      if (slot) {
+        params.push(slot);
+        clauses.push(`slot = $${params.length}`);
+      }
+      if (style) {
+        params.push(style);
+        clauses.push(`style = $${params.length}`);
+      }
+      if (brand) {
+        params.push(brand);
+        clauses.push(`LOWER(brand) = LOWER($${params.length})`);
+      }
+      if (minPrice !== null) {
+        params.push(minPrice);
+        clauses.push(`price_inr >= $${params.length}`);
+      }
+      if (maxPrice !== null) {
+        params.push(maxPrice);
+        clauses.push(`price_inr <= $${params.length}`);
+      }
+      if (q) {
+        params.push(`%${q}%`);
+        const idx = params.length;
+        clauses.push(`(title ILIKE $${idx} OR brand ILIKE $${idx} OR COALESCE(fabric, '') ILIKE $${idx} OR style ILIKE $${idx})`);
+      }
+
+      const orderMap = {
+        price_asc: 'price_inr ASC, id ASC',
+        price_desc: 'price_inr DESC, id ASC',
+        rating: 'rating DESC NULLS LAST, id ASC',
+        relevance: 'created_at DESC, id ASC',
+      };
+      const orderBy = orderMap[sort] || orderMap.relevance;
+      const where = `WHERE ${clauses.join(' AND ')}`;
+
+      const countRes = await pool.query(`SELECT COUNT(*)::int AS total FROM catalog_items ${where}`, params);
+      const total = Number(countRes.rows[0]?.total || 0);
+
+      const offset = (page - 1) * limit;
+      const listParams = [...params, limit, offset];
+      const listRes = await pool.query(
+        `SELECT * FROM catalog_items ${where} ORDER BY ${orderBy} LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
+        listParams
+      );
+
+      return {
+        items: listRes.rows.map(mapCatalogRow),
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
+    },
+
+    async findCatalogItem(idOrExternalId) {
+      const isUuidLike = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        idOrExternalId
+      );
+      const res = isUuidLike
+        ? await pool.query(`SELECT * FROM catalog_items WHERE is_active = TRUE AND id = $1`, [idOrExternalId])
+        : await pool.query(`SELECT * FROM catalog_items WHERE is_active = TRUE AND external_id = $1`, [idOrExternalId]);
+      return mapCatalogRow(res.rows[0]);
     },
   };
 }

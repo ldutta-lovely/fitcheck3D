@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { BRAND_SIZE_CHARTS } from '../../data/brandSizeCharts.js';
+import { SEED_CATALOG_ITEMS } from '../../data/catalogSeed.js';
 
 function clone(obj) {
   return obj === null || obj === undefined ? obj : structuredClone(obj);
@@ -12,6 +14,15 @@ export function createMemoryStore() {
   const profiles = [];
   const looks = [];
   const clicks = [];
+  const sizeCharts = BRAND_SIZE_CHARTS.map((r, i) => ({
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    ...r,
+  }));
+  const catalogItems = SEED_CATALOG_ITEMS.map((item, i) => ({
+    id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    ...item,
+    createdAt: new Date(Date.now() - i * 1000).toISOString(),
+  }));
 
   return {
     mode: 'memory',
@@ -238,6 +249,73 @@ export function createMemoryStore() {
         byPlatform: Array.from(byPlatformMap.values()).sort((a, b) => b.clicks - a.clicks),
         recentClicks: filtered.slice(0, limit).map(clone),
       };
+    },
+
+    // ---- Brand Size Charts & Catalog (Week 2) ----
+    async listBrandSizeCharts({ brand = null, gender = null, slot = null } = {}) {
+      const bLower = brand ? brand.toLowerCase() : null;
+      return sizeCharts
+        .filter((r) => {
+          if (bLower && r.brand.toLowerCase() !== bLower) return false;
+          if (gender && r.gender !== gender) return false;
+          if (slot && r.slot !== slot) return false;
+          return true;
+        })
+        .map(clone);
+    },
+
+    async listCatalogItems({
+      gender = null,
+      platform = null,
+      slot = null,
+      style = null,
+      brand = null,
+      q = null,
+      minPrice = null,
+      maxPrice = null,
+      sort = 'relevance',
+      page = 1,
+      limit = 24,
+    } = {}) {
+      const qLower = q ? q.toLowerCase() : null;
+      const bLower = brand ? brand.toLowerCase() : null;
+
+      let filtered = catalogItems.filter((item) => {
+        if (!item.isActive) return false;
+        if (gender && item.gender !== gender) return false;
+        if (platform && item.platform !== platform) return false;
+        if (slot && item.slot !== slot) return false;
+        if (style && item.style !== style) return false;
+        if (bLower && item.brand.toLowerCase() !== bLower) return false;
+        if (minPrice !== null && item.priceInr < minPrice) return false;
+        if (maxPrice !== null && item.priceInr > maxPrice) return false;
+        if (qLower) {
+          const hay = `${item.title} ${item.brand} ${item.fabric || ''} ${item.style}`.toLowerCase();
+          if (!hay.includes(qLower)) return false;
+        }
+        return true;
+      });
+
+      if (sort === 'price_asc') {
+        filtered = [...filtered].sort((a, b) => a.priceInr - b.priceInr);
+      } else if (sort === 'price_desc') {
+        filtered = [...filtered].sort((a, b) => b.priceInr - a.priceInr);
+      } else if (sort === 'rating') {
+        filtered = [...filtered].sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      }
+
+      const total = filtered.length;
+      const offset = (page - 1) * limit;
+      const items = filtered.slice(offset, offset + limit).map(clone);
+
+      return { items, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
+    },
+
+    async findCatalogItem(idOrExternalId) {
+      const found = catalogItems.find(
+        (i) => i.isActive && (i.id === idOrExternalId || i.externalId === idOrExternalId)
+      );
+      return found ? clone(found) : null;
     },
   };
 }

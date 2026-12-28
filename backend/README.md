@@ -25,9 +25,10 @@ npm run dev
 - `npm run dev` — Start the Express server with `--watch` auto-reload on port `4000`.
 - `npm start` — Start the Express server in production mode.
 - `npm run migrate` — Apply pending SQL migrations in `migrations/`.
+- `npm run seed` — Idempotently seed 7 brand size charts and 120 Women & Men catalog products.
 - `npm test` — Run all backend unit and API integration tests (`node --test`).
 
-## Locked Week 1 Endpoints
+## Locked Endpoints (Weeks 1–2)
 
 See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schemas, auth headers, CORS rules, and error envelopes:
 
@@ -35,4 +36,6 @@ See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schem
 - `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
 - `GET/POST /api/profiles`, `GET/PUT/DELETE /api/profiles/:id`
 - `GET/POST /api/looks`, `GET/PUT/DELETE /api/looks/:id`
-- `POST /api/clicks`, `GET /api/stats`
+- `GET /api/catalog`, `GET /api/catalog/:id`
+- `GET /api/size-charts`, `POST /api/size-charts/match`
+- `POST /api/affiliate/rewrite`, `POST /api/clicks`, `GET /api/stats`

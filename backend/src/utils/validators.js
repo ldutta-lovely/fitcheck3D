@@ -123,7 +123,7 @@ export function validateCustomMeasurements(raw) {
   };
   const out = {};
   for (const [key, [min, max]] of Object.entries(bounds)) {
-    if (raw[key] === undefined || raw[key] === null) continue;
+    if (raw[key] === undefined || raw[key] === null || raw[key] === '') continue;
     const num = Number(raw[key]);
     if (!Number.isFinite(num) || num < min || num > max) {
       return { ok: false, error: `${key} measurement must be between ${min} and ${max} cm` };

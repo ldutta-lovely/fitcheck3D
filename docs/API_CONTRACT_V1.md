@@ -116,3 +116,24 @@ Endpoints:
       "recentClicks": [ ... ]
     }
     ```
+
+---
+
+## 6. Brand Size Charts & Matching (Week 2 — Day 6 & Day 10)
+- `GET /api/size-charts?brand=Zara&gender=female&slot=top`
+  - **Response (`200`):** `{ "brands": ["Zara"], "count": 5, "rows": [ { "id", "brand", "gender", "slot", "sizeLabel", "chestMinCm", "chestMaxCm", "waistMinCm", "waistMaxCm", "hipMinCm", "hipMaxCm", "sourceUrl" } ] }`
+- `POST /api/size-charts/match`
+  - **Body:** `{ "brand": "Zara", "gender": "female", "slot": "top", "chestCm": 90, "waistCm": 72, "hipCm": 98, "fitPref": "regular", "style": "shirt" }`
+  - **Response (`200`):** `{ "requestedBrand": "Zara", "usedFallback": false, "match": { "brand": "Zara", "size": "M", "alternateSize": "L", "confidence": 90, "bars": { "chest": { "score", "label" }, "waist": { ... }, "hip": { ... } } } }`
+
+## 7. Catalog API (Week 2 — Days 7–8)
+- `GET /api/catalog?gender=female&platform=myntra&slot=top&q=kurta&minPrice=400&maxPrice=2000&sort=price_asc&page=1&limit=24&includeSizeCharts=false&chestCm=92&waistCm=75&hipCm=100&fitPref=regular`
+  - **Response (`200`):** `{ "items": [ { "id", "externalId", "title", "brand", "platform", "gender", "slot", "style", "color", "pattern", "priceInr", "mrpInr", "discountPct", "rating", "commissionRate", "estCommissionInr", "fabric", "productUrl", "affiliateUrl", "affiliateMethod", "sizeChartBrand", "sizeMatch?", "sizeChart?" } ], "pagination": { "total", "page", "limit", "totalPages" } }`
+- `GET /api/catalog/:id` *(accepts UUID or `externalId`)*
+  - **Response (`200`):** `{ "item": { ..., "affiliateUrl", "sizeChart": [ ... ] } }`
+
+## 8. Server-Side Affiliate Rewriter (Week 2 — Day 9)
+- `POST /api/affiliate/rewrite`
+  - **Single Body:** `{ "url": "https://www.amazon.in/dp/B09EXAMPLE", "preferAppDeepLink": true }`
+  - **Batch Body:** `{ "urls": ["https://www.myntra.com/...", "https://www.flipkart.com/..."] }` *(1–50 URLs)*
+  - **Response (`200`):** `{ "originalUrl", "ok": true, "platform", "affiliateUrl", "method", "commissionRate", "appReady" }` (or `{ "results": [ ... ] }` for batch).

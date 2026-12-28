@@ -22,7 +22,7 @@ test('GET / returns service metadata', async () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.service, 'fitcheck-3d-backend');
-    assert.equal(body.roadmapDay, 5);
+    assert.equal(body.roadmapDay, 10);
     assert.equal(body.status, 'ok');
   });
 });

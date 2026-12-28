@@ -11,11 +11,11 @@
 - [x] **Day 5 — Team Sync #1 (API Contract):** Locked JSON schemas, CORS rules, error envelopes, and Bearer auth headers in `docs/API_CONTRACT_V1.md` and `GET /api/v1`.
 
 ## Week 2 (Days 6–10) — Brand Size Charts & Real Catalog
-- [ ] **Day 6 — Brand Size Chart Research:** Collect and normalize Indian & global brand size tables (Levi's, H&M, Zara, Anouk, Libas, Roadster, Snitch).
-- [ ] **Day 7 — Catalog API & Filtering:** Build `GET /api/catalog` supporting gender, platform, slot, search query, pagination, and linked brand size charts.
-- [ ] **Day 8 — Seed 100+ Real Products:** Curate and seed 100–150 real Women & Men outfits across Myntra, Amazon India, Flipkart, and Meesho.
-- [ ] **Day 9 — Server-Side Affiliate Rewriter:** Move/mirror affiliate deep-link generation on the backend (Amazon tag, Cuelinks PID, Admitad, Meesho Creator).
-- [ ] **Day 10 — Team Sync #2 (Data Handover):** Deliver live `/api/catalog` and brand size-chart payloads to Member 1 and verify size matching.
+- [x] **Day 6 — Brand Size Chart Research:** Normalized cm size tables in `backend/data/brandSizeCharts.js` for Levi's, H&M, Zara, Anouk, Libas, Roadster, Snitch, and Standard fallback (`GET /api/size-charts`, `POST /api/size-charts/match`).
+- [x] **Day 7 — Catalog API & Filtering:** Built `GET /api/catalog` & `GET /api/catalog/:id` supporting gender, platform, slot, style, brand, search query `q`, price bounds, sorting, pagination, and linked brand size matching.
+- [x] **Day 8 — Seed 100+ Real Products:** Curated and seeded 120 Women & Men outfits (60 Women, 60 Men) across Myntra, Amazon India, Flipkart, and Meesho (`backend/data/catalogSeed.js`, `npm run seed`).
+- [x] **Day 9 — Server-Side Affiliate Rewriter:** Implemented hostname-safe server-side affiliate URL rewriting (`backend/src/services/affiliateRewriter.js`, `POST /api/affiliate/rewrite`) for Amazon Associates, Cuelinks, Admitad, and Meesho Creator.
+- [x] **Day 10 — Team Sync #2 (Data Handover):** Delivered live `/api/catalog`, `/api/size-charts`, and `/api/affiliate/rewrite` payloads in `docs/API_CONTRACT_V1.md` and verified brand size matching.
 
 ## Week 3 (Days 11–15) — URL Metadata Extractor & Proxy
 - [ ] **Day 11 — URL Metadata Parser API:** Build `POST /api/parse-url` to extract OpenGraph / JSON-LD title, price, brand, and product image from pasted URLs.

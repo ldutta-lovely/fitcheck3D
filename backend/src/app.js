@@ -6,9 +6,12 @@ import { createStore } from './db/store.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createAffiliateRouter } from './routes/affiliate.js';
+import { createCatalogRouter } from './routes/catalog.js';
 import { createClicksRouter } from './routes/clicks.js';
 import { createLooksRouter } from './routes/looks.js';
 import { createProfilesRouter } from './routes/profiles.js';
+import { createSizeChartsRouter } from './routes/sizeCharts.js';
 
 /**
  * Builds the Express application with Days 1–5 routes, CORS, security headers, and error handling.
@@ -43,7 +46,7 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
     res.json({
       service: 'fitcheck-3d-backend',
       version: '1.0.0',
-      roadmapDay: 5,
+      roadmapDay: 10,
       storageMode: activeStore.mode,
       status: 'ok',
       docs: '/api/v1',
@@ -74,7 +77,7 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
   app.get('/api/v1', (_req, res) => {
     res.json({
       version: 'v1',
-      status: 'week-1-locked',
+      status: 'week-2-handover-ready',
       contractDoc: 'docs/API_CONTRACT_V1.md',
       endpoints: {
         health: ['GET /api/health'],
@@ -93,10 +96,15 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
           'PUT /api/looks/:id',
           'DELETE /api/looks/:id',
         ],
-        affiliate: ['POST /api/clicks', 'GET /api/stats'],
+        catalog: ['GET /api/catalog', 'GET /api/catalog/:id'],
+        sizeCharts: ['GET /api/size-charts', 'POST /api/size-charts/match'],
+        affiliate: [
+          'POST /api/affiliate/rewrite',
+          'POST /api/clicks',
+          'GET /api/stats',
+        ],
       },
       planned: [
-        'GET /api/catalog (Day 7)',
         'POST /api/parse-url (Day 11)',
         'POST /api/tryon & GET /api/tryon/:id (Day 17)',
       ],
@@ -106,6 +114,9 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
   app.use('/api/auth', authLimiter, createAuthRouter({ store: activeStore, env, requireAuth }));
   app.use('/api/profiles', createProfilesRouter({ store: activeStore, requireAuth }));
   app.use('/api/looks', createLooksRouter({ store: activeStore, requireAuth }));
+  app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
+  app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
+  app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
   app.use('/api', clickLimiter, createClicksRouter({ store: activeStore, optionalAuth }));
 
   app.use((req, res) => {
