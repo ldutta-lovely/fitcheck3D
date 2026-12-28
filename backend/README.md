@@ -28,7 +28,7 @@ npm run dev
 - `npm run seed` — Idempotently seed 7 brand size charts and 120 Women & Men catalog products.
 - `npm test` — Run all backend unit and API integration tests (`node --test`).
 
-## Locked Endpoints (Weeks 1–2)
+## Locked Endpoints (Weeks 1–3)
 
 See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schemas, auth headers, CORS rules, and error envelopes:
 
@@ -38,4 +38,6 @@ See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schem
 - `GET/POST /api/looks`, `GET/PUT/DELETE /api/looks/:id`
 - `GET /api/catalog`, `GET /api/catalog/:id`
 - `GET /api/size-charts`, `POST /api/size-charts/match`
+- `POST /api/parse-url` *(OpenGraph + JSON-LD + slug fallback + TTL cache + 15 rpm limit)*
+- `GET /api/image-proxy` *(SSRF-hardened raster thumbnail proxy with MIME + magic-bytes checks)*
 - `POST /api/affiliate/rewrite`, `POST /api/clicks`, `GET /api/stats`

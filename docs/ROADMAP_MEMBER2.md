@@ -18,11 +18,11 @@
 - [x] **Day 10 — Team Sync #2 (Data Handover):** Delivered live `/api/catalog`, `/api/size-charts`, and `/api/affiliate/rewrite` payloads in `docs/API_CONTRACT_V1.md` and verified brand size matching.
 
 ## Week 3 (Days 11–15) — URL Metadata Extractor & Proxy
-- [ ] **Day 11 — URL Metadata Parser API:** Build `POST /api/parse-url` to extract OpenGraph / JSON-LD title, price, brand, and product image from pasted URLs.
-- [ ] **Day 12 — Graceful Slug Fallback:** Integrate slug-based category/color/style inference when retailers block bot requests, returning confidence flags.
-- [ ] **Day 13 — Caching & Rate Limiting:** Add DB/Redis URL-parse caching and IP rate limiting so repeated links return instantaneously.
-- [ ] **Day 14 — Image Proxy & Validation:** Set up safe thumbnail proxy/storage and SSRF protection (block private IPs/non-HTTP schemes) on URL endpoints.
-- [ ] **Day 15 — Team Sync #3 (Integration QA):** End-to-end test of Catalog, Paste Link, Brand Sizing, and Saved Looks with Member 1.
+- [x] **Day 11 — URL Metadata Parser API:** Built `POST /api/parse-url` (`backend/src/routes/parseUrl.js`, `backend/src/services/metadataExtractor.js`) extracting OpenGraph & JSON-LD `Product` metadata with HTML entity decoding and URL canonicalization.
+- [x] **Day 12 — Graceful Slug Fallback:** Built `backend/src/services/slugClassifier.js` for whole-word category/style/color/pattern/gender inference when retailers block requests, returning `confidence`, `source`, `missingFields`, `warnings`, and brand hints, plus migration `002_url_cache_and_parsed_items.sql`.
+- [x] **Day 13 — Caching & Rate Limiting:** Added Postgres (`parsed_url_cache`) + MemoryStore TTL caching (`X-Cache: HIT|MISS`, `refresh` override) and 15 req/min IP rate limiting on `/api/parse-url`.
+- [x] **Day 14 — Image Proxy & Validation:** Built `GET /api/image-proxy` and `backend/src/utils/ssrfGuard.js` (IPv4/IPv6/IPv4-mapped SSRF DNS + redirect-hop validation, port blocking, SVG blocking, binary magic-bytes check, 5 MB limit).
+- [x] **Day 15 — Team Sync #3 (Integration QA):** Added full E2E integration test (`backend/tests/day15_e2e.test.js`) covering Auth, Profiles, Catalog, Brand Sizing, Parse URL, Image Proxy, Affiliate Rewrite, Saved Looks, Clicks, and Stats, and documented Week 3 endpoints in `docs/API_CONTRACT_V1.md`.
 
 ## Week 4 (Days 16–20) — AI Virtual Try-On Pipeline
 - [ ] **Day 16 — Try-On API Evaluation:** Set up Virtual Try-On provider (FASHN / IDM-VTON / Replicate / fal.ai), API keys, and per-request cost caps.

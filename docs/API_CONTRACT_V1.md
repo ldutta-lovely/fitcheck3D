@@ -137,3 +137,29 @@ Endpoints:
   - **Single Body:** `{ "url": "https://www.amazon.in/dp/B09EXAMPLE", "preferAppDeepLink": true }`
   - **Batch Body:** `{ "urls": ["https://www.myntra.com/...", "https://www.flipkart.com/..."] }` *(1–50 URLs)*
   - **Response (`200`):** `{ "originalUrl", "ok": true, "platform", "affiliateUrl", "method", "commissionRate", "appReady" }` (or `{ "results": [ ... ] }` for batch).
+
+---
+
+## 9. URL Metadata Parser & Safe Image Proxy (Week 3 — Days 11–15)
+- `POST /api/parse-url` *(15 req/min IP rate limit, SSRF DNS & redirect guard, TTL cached)*
+  - **Body:** `{ "url": "https://www.myntra.com/kurtas/anouk/1234/buy", "fallbackGender": "female", "refresh": false }`
+  - **Response (`200`):**
+    ```json
+    {
+      "item": { "id", "title", "brand", "platform", "gender", "slot", "style", "color", "pattern", "price", "currency": "INR", "commissionRate", "url", "thumbnailUrl", "isCustom": true },
+      "source": "live_metadata | hybrid | slug_fallback",
+      "confidence": "high | medium | low",
+      "confidenceScore": 90,
+      "inferredFields": ["slot", "style", "color"],
+      "missingFields": [],
+      "warnings": [],
+      "hints": { "brand": "Anouk" },
+      "cached": false
+    }
+    ```
+  - **Headers:** `X-Cache: HIT | MISS`
+  - **Errors:** `422 UNSUPPORTED_RETAILER`, `422 VALIDATION_ERROR`, `429 RATE_LIMITED`
+- `GET /api/image-proxy?url=<encoded_https_image_url>`
+  - Validates remote DNS + up to 3 redirect hops against loopback/private/link-local/CGNAT/metadata IPv4 & IPv6 ranges and non-standard ports.
+  - Allows only JPEG/PNG/WebP/AVIF/GIF (verified via `Content-Type` AND binary magic bytes; blocks `image/svg+xml` with `415 UNSUPPORTED_MEDIA_TYPE`), max 5 MB (`413 PAYLOAD_TOO_LARGE`).
+  - Sets `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, `Cache-Control: public, max-age=86400`.
