@@ -27,6 +27,9 @@ export function getEnv(source = process.env) {
 
   const ttlRaw = Number(source.AUTH_TTL_SECONDS || 604800);
   const authTtlSeconds = Number.isFinite(ttlRaw) && ttlRaw >= 60 ? ttlRaw : 604800;
+  const parseCacheTtlRaw = Number(source.PARSE_CACHE_TTL_MS || 21600000);
+  const parseCacheTtlMs =
+    Number.isFinite(parseCacheTtlRaw) && parseCacheTtlRaw >= 1000 ? parseCacheTtlRaw : 21600000;
 
   return {
     port,
@@ -37,6 +40,7 @@ export function getEnv(source = process.env) {
     storageMode,
     authSecret,
     authTtlSeconds,
+    parseCacheTtlMs,
     amazonTag: (source.AMAZON_TAG || 'fitcheck3d-21').trim(),
     cuelinksPid: (source.CUELINKS_PID || 'FITCHECK_PID').trim(),
     admitadCode: (source.ADMITAD_CODE || 'fitcheck3d').trim(),

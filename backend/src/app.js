@@ -23,6 +23,7 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
   const useRateLimit = enableRateLimit ?? env.nodeEnv !== 'test';
   const authLimiter = createRateLimiter({ windowMs: 60_000, max: 30, enabled: useRateLimit });
   const clickLimiter = createRateLimiter({ windowMs: 60_000, max: 120, enabled: useRateLimit });
+  const parseLimiter = createRateLimiter({ windowMs: 60_000, max: 15, enabled: useRateLimit });
   const app = express();
 
   app.disable('x-powered-by');
@@ -118,7 +119,7 @@ export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimi
   app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
   app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
-  app.use('/api/parse-url', clickLimiter, createParseUrlRouter({ fetchImpl }));
+  app.use('/api/parse-url', parseLimiter, createParseUrlRouter({ store: activeStore, env, fetchImpl }));
   app.use('/api', clickLimiter, createClicksRouter({ store: activeStore, optionalAuth }));
 
   app.use((req, res) => {

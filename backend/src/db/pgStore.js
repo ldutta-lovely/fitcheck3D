@@ -586,5 +586,54 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
         : await pool.query(`SELECT * FROM catalog_items WHERE is_active = TRUE AND external_id = $1`, [idOrExternalId]);
       return mapCatalogRow(res.rows[0]);
     },
+
+    async getCachedParsedUrl(cacheKey) {
+      const res = await pool.query(
+        `SELECT canonical_url, item_id, platform, payload, source, confidence, expires_at
+         FROM parsed_url_cache
+         WHERE canonical_url = $1 AND expires_at > NOW()`,
+        [cacheKey]
+      );
+      const row = res.rows[0];
+      if (!row) return null;
+      return {
+        cacheKey: row.canonical_url,
+        itemId: row.item_id,
+        platform: row.platform,
+        payload: row.payload,
+        source: row.source,
+        confidence: row.confidence,
+        expiresAt: row.expires_at,
+      };
+    },
+
+    async upsertCachedParsedUrl({ cacheKey, itemId, platform, payload, source, confidence, ttlMs }) {
+      const expiresAt = new Date(Date.now() + ttlMs);
+      const res = await pool.query(
+        `INSERT INTO parsed_url_cache (
+          canonical_url, item_id, platform, payload, source, confidence, expires_at
+        ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)
+        ON CONFLICT (canonical_url) DO UPDATE SET
+          item_id = EXCLUDED.item_id,
+          platform = EXCLUDED.platform,
+          payload = EXCLUDED.payload,
+          source = EXCLUDED.source,
+          confidence = EXCLUDED.confidence,
+          expires_at = EXCLUDED.expires_at,
+          updated_at = NOW()
+        RETURNING canonical_url, item_id, platform, payload, source, confidence, expires_at`,
+        [cacheKey, itemId, platform, JSON.stringify(payload), source, confidence, expiresAt]
+      );
+      const row = res.rows[0];
+      return {
+        cacheKey: row.canonical_url,
+        itemId: row.item_id,
+        platform: row.platform,
+        payload: row.payload,
+        source: row.source,
+        confidence: row.confidence,
+        expiresAt: row.expires_at,
+      };
+    },
   };
 }

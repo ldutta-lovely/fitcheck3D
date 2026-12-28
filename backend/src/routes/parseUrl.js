@@ -28,7 +28,7 @@ function computeParseConfidence({ metaOk, meta, inferred }) {
   return { confidence: level, confidenceScore: score };
 }
 
-export function createParseUrlRouter({ fetchImpl } = {}) {
+export function createParseUrlRouter({ store, env, fetchImpl } = {}) {
   const router = express.Router();
 
   router.post('/', async (req, res, next) => {
@@ -63,6 +63,19 @@ export function createParseUrlRouter({ fetchImpl } = {}) {
           error: 'Choose a product URL from a supported retailer (Myntra, Amazon, Flipkart, Meesho, or Ajio).',
           code: 'UNSUPPORTED_RETAILER',
         });
+      }
+
+      const refresh = req.body.refresh === true;
+      const cacheKey = `${cleanUrl}::${fallbackGender}`;
+      if (!refresh && store?.getCachedParsedUrl) {
+        const hit = await store.getCachedParsedUrl(cacheKey);
+        if (hit?.payload) {
+          res.setHeader('X-Cache', 'HIT');
+          return res.status(200).json({
+            ...hit.payload,
+            cached: true,
+          });
+        }
       }
 
       const metaResult = await fetchAndExtractMetadata(cleanUrl, { fetchImpl });
@@ -119,7 +132,7 @@ export function createParseUrlRouter({ fetchImpl } = {}) {
         warnings.push('Garment silhouette defaulted to crew t-shirt; user can adjust slot/style before saving.');
       }
 
-      return res.status(200).json({
+      const responsePayload = {
         item,
         source,
         confidence,
@@ -131,6 +144,27 @@ export function createParseUrlRouter({ fetchImpl } = {}) {
           brand: inferred.inferredBrand ?? null,
         },
         metadataStatus: metaResult.ok ? 'extracted' : metaResult.reason || 'unavailable',
+      };
+
+      if (store?.upsertCachedParsedUrl) {
+        // Shorter TTL for slug fallback so transient retailer outages recover faster
+        const baseTtl = env?.parseCacheTtlMs || 21600000;
+        const ttlMs = metaResult.ok ? baseTtl : Math.min(baseTtl, 900_000);
+        await store.upsertCachedParsedUrl({
+          cacheKey,
+          itemId: item.id,
+          platform,
+          payload: responsePayload,
+          source,
+          confidence,
+          ttlMs,
+        });
+      }
+
+      res.setHeader('X-Cache', 'MISS');
+      return res.status(200).json({
+        ...responsePayload,
+        cached: false,
       });
     } catch (err) {
       return next(err);

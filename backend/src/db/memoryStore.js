@@ -18,6 +18,7 @@ export function createMemoryStore() {
     id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     ...r,
   }));
+  const parsedUrlCache = new Map();
   const catalogItems = SEED_CATALOG_ITEMS.map((item, i) => ({
     id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     ...item,
@@ -316,6 +317,37 @@ export function createMemoryStore() {
         (i) => i.isActive && (i.id === idOrExternalId || i.externalId === idOrExternalId)
       );
       return found ? clone(found) : null;
+    },
+
+    // ---- Parsed URL Cache (Week 3: Day 13) ----
+    async getCachedParsedUrl(cacheKey) {
+      const entry = parsedUrlCache.get(cacheKey);
+      if (!entry) return null;
+      if (Date.now() >= entry.expiresAtMs) {
+        parsedUrlCache.delete(cacheKey);
+        return null;
+      }
+      return clone(entry);
+    },
+
+    async upsertCachedParsedUrl({ cacheKey, itemId, platform, payload, source, confidence, ttlMs }) {
+      const expiresAtMs = Date.now() + ttlMs;
+      const entry = {
+        cacheKey,
+        itemId,
+        platform,
+        payload,
+        source,
+        confidence,
+        expiresAtMs,
+        expiresAt: new Date(expiresAtMs).toISOString(),
+      };
+      parsedUrlCache.set(cacheKey, entry);
+      if (parsedUrlCache.size > 2000) {
+        const oldestKey = parsedUrlCache.keys().next().value;
+        parsedUrlCache.delete(oldestKey);
+      }
+      return clone(entry);
     },
   };
 }
