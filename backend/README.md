@@ -1,6 +1,6 @@
 # FitCheck 3D — Backend API (Node/Express + Postgres)
 
-Day 1 foundation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
+Week 1 (Days 1–5) implementation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
 
 ## Setup
 
@@ -8,19 +8,31 @@ Day 1 foundation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
 cd backend
 cp .env.example .env
 npm install
+npm run migrate   # applies backend/migrations/001_initial_schema.sql when DATABASE_URL is configured
 npm run dev
 ```
 
 *(On Windows PowerShell if `npm` scripts are restricted by execution policy, use `npm.cmd`.)*
 
+## Storage Modes
+
+- `STORAGE_MODE=auto` *(default)*: Uses PostgreSQL when `DATABASE_URL` is set, or falls back to the in-memory store for zero-DB local testing.
+- `STORAGE_MODE=postgres`: Enforces PostgreSQL (`DATABASE_URL` required).
+- `STORAGE_MODE=memory`: Forces the in-memory store.
+
 ## Scripts
 
 - `npm run dev` — Start the Express server with `--watch` auto-reload on port `4000`.
 - `npm start` — Start the Express server in production mode.
-- `npm test` — Run backend unit/API tests (`node --test`).
+- `npm run migrate` — Apply pending SQL migrations in `migrations/`.
+- `npm test` — Run all backend unit and API integration tests (`node --test`).
 
-## Endpoints (Day 1)
+## Locked Week 1 Endpoints
 
-- `GET /` — Service metadata and roadmap day status.
-- `GET /api/health` — API uptime and PostgreSQL connectivity status.
-- `GET /api/v1` — Endpoint index and upcoming roadmap routes.
+See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schemas, auth headers, CORS rules, and error envelopes:
+
+- `GET /`, `GET /api/health`, `GET /api/v1`
+- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
+- `GET/POST /api/profiles`, `GET/PUT/DELETE /api/profiles/:id`
+- `GET/POST /api/looks`, `GET/PUT/DELETE /api/looks/:id`
+- `POST /api/clicks`, `GET /api/stats`

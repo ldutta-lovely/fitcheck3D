@@ -4,11 +4,11 @@
 **Schedule:** 6 Weeks · 30 Working Days (~2–3 hrs/day)
 
 ## Week 1 (Days 1–5) — Backend Foundation & Database Schema
-- [x] **Day 1 — Backend & Repo Setup:** Set up Node/Express + Postgres backend (`backend/`), environment variables (`.env.example`), local dev/test scripts, and GitHub repo. *(Done looks like: Running API)*
-- [ ] **Day 2 — Database Schema Design:** Create tables/migrations for `users`, `body_profiles`, `saved_looks`, `catalog_items`, `brand_size_charts`, and `affiliate_clicks`.
-- [ ] **Day 3 — Auth & Profile/Look APIs:** Implement authentication and CRUD endpoints for saving/loading body profiles and outfits.
-- [ ] **Day 4 — Click Tracking Endpoints:** Build `POST /api/clicks` and `GET /api/stats` to record outbound affiliate clicks server-side with referrer & size.
-- [ ] **Day 5 — Team Sync #1 (API Contract):** Finalize JSON schemas, CORS rules, and auth headers with Member 1.
+- [x] **Day 1 — Backend & Repo Setup:** Set up Node/Express + Postgres backend (`backend/`), environment variables (`.env.example`), local dev/test scripts, and GitHub `back-end` branch. *(Done looks like: Running API)*
+- [x] **Day 2 — Database Schema Design:** Created SQL migration (`backend/migrations/001_initial_schema.sql`) and runner (`backend/src/db/migrate.js`) for `users`, `body_profiles`, `saved_looks`, `catalog_items`, `brand_size_charts`, and `affiliate_clicks`.
+- [x] **Day 3 — Auth & Profile/Look APIs:** Implemented `scrypt` + HS256 JWT auth (`/api/auth/register`, `/login`, `/me`) and ownership-checked CRUD endpoints (`/api/profiles`, `/api/looks`).
+- [x] **Day 4 — Click Tracking Endpoints:** Built `POST /api/clicks` and `GET /api/stats` to record outbound affiliate clicks server-side with `subId`, hashed IP, referrer, size, and platform breakdown.
+- [x] **Day 5 — Team Sync #1 (API Contract):** Locked JSON schemas, CORS rules, error envelopes, and Bearer auth headers in `docs/API_CONTRACT_V1.md` and `GET /api/v1`.
 
 ## Week 2 (Days 6–10) — Brand Size Charts & Real Catalog
 - [ ] **Day 6 — Brand Size Chart Research:** Collect and normalize Indian & global brand size tables (Levi's, H&M, Zara, Anouk, Libas, Roadster, Snitch).

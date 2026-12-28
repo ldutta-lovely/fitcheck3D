@@ -1,5 +1,7 @@
 import 'dotenv/config';
 
+const DEV_FALLBACK_SECRET = 'fitcheck3d-dev-only-insecure-secret-change-me';
+
 /**
  * Loads and normalizes backend environment configuration.
  */
@@ -12,11 +14,28 @@ export function getEnv(source = process.env) {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const databaseUrl = (source.DATABASE_URL || '').trim();
+  const storageModeRaw = (source.STORAGE_MODE || 'auto').toLowerCase();
+  const storageMode = ['postgres', 'memory', 'auto'].includes(storageModeRaw)
+    ? storageModeRaw
+    : 'auto';
+
+  const authSecret = (source.AUTH_SECRET || '').trim() || (nodeEnv === 'production' ? '' : DEV_FALLBACK_SECRET);
+  if (nodeEnv === 'production' && authSecret.length < 32) {
+    throw new Error('AUTH_SECRET must be set to at least 32 characters in production.');
+  }
+
+  const ttlRaw = Number(source.AUTH_TTL_SECONDS || 604800);
+  const authTtlSeconds = Number.isFinite(ttlRaw) && ttlRaw >= 60 ? ttlRaw : 604800;
+
   return {
     port,
     nodeEnv,
     corsOrigins,
-    databaseUrl: (source.DATABASE_URL || '').trim(),
+    databaseUrl,
     pgSsl: String(source.PG_SSL || 'false').toLowerCase() === 'true',
+    storageMode,
+    authSecret,
+    authTtlSeconds,
   };
 }

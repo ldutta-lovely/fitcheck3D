@@ -16,20 +16,20 @@ async function withServer(app, fn) {
 }
 
 test('GET / returns service metadata', async () => {
-  const app = createApp({ env: getEnv({ NODE_ENV: 'test' }) });
+  const app = createApp({ env: getEnv({ NODE_ENV: 'test', STORAGE_MODE: 'memory' }) });
   await withServer(app, async (baseUrl) => {
     const res = await fetch(`${baseUrl}/`);
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.service, 'fitcheck-3d-backend');
-    assert.equal(body.roadmapDay, 1);
+    assert.equal(body.roadmapDay, 5);
     assert.equal(body.status, 'ok');
   });
 });
 
 test('GET /api/health reports connected database when check passes', async () => {
   const app = createApp({
-    env: getEnv({ NODE_ENV: 'test' }),
+    env: getEnv({ NODE_ENV: 'test', STORAGE_MODE: 'memory' }),
     dbHealthCheck: async () => ({ ok: true, status: 'connected', latencyMs: 2 }),
   });
   await withServer(app, async (baseUrl) => {
@@ -44,7 +44,7 @@ test('GET /api/health reports connected database when check passes', async () =>
 
 test('GET /api/health handles disconnected database gracefully', async () => {
   const app = createApp({
-    env: getEnv({ NODE_ENV: 'test' }),
+    env: getEnv({ NODE_ENV: 'test', STORAGE_MODE: 'memory' }),
     dbHealthCheck: async () => ({ ok: false, status: 'disconnected', error: 'ECONNREFUSED' }),
   });
   await withServer(app, async (baseUrl) => {
@@ -57,9 +57,9 @@ test('GET /api/health handles disconnected database gracefully', async () => {
   });
 });
 
-test('GET /api/v1 returns roadmap endpoint index and unknown routes return 404 JSON', async () => {
+test('GET /api/v1 returns locked endpoints index and unknown routes return 404 JSON', async () => {
   const app = createApp({
-    env: getEnv({ NODE_ENV: 'test', CORS_ORIGIN: 'http://localhost:5173' }),
+    env: getEnv({ NODE_ENV: 'test', STORAGE_MODE: 'memory', CORS_ORIGIN: 'http://localhost:5173' }),
   });
   await withServer(app, async (baseUrl) => {
     const v1Res = await fetch(`${baseUrl}/api/v1`, {
@@ -69,11 +69,13 @@ test('GET /api/v1 returns roadmap endpoint index and unknown routes return 404 J
     assert.equal(v1Res.headers.get('access-control-allow-origin'), 'http://localhost:5173');
     const v1Body = await v1Res.json();
     assert.equal(v1Body.version, 'v1');
-    assert.ok(Array.isArray(v1Body.roadmap.planned));
+    assert.ok(Array.isArray(v1Body.endpoints.auth));
+    assert.ok(Array.isArray(v1Body.planned));
 
     const notFoundRes = await fetch(`${baseUrl}/api/does-not-exist`);
     assert.equal(notFoundRes.status, 404);
     const notFoundBody = await notFoundRes.json();
     assert.equal(notFoundBody.error, 'Not Found');
+    assert.equal(notFoundBody.code, 'NOT_FOUND');
   });
 });
