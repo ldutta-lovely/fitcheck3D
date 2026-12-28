@@ -14,6 +14,8 @@ import ModalSurface from './components/ModalSurface';
 import BodyPanel from './components/BodyPanel';
 import OutfitPanel from './components/OutfitPanel';
 import FitViewport from './three/FitViewport';
+import WebGLGate from './components/resilience/WebGLGate';
+import { Spinner, ViewSkeleton } from './components/resilience/Loading';
 import { loadLocalGlbFile } from './three/glbAvatar';
 import { CATALOG_ITEMS, DEFAULT_OUTFITS } from './data/catalog';
 import { FIT_OPTIONS, SKIN_TONES, STORE_MODELS } from './types/schema';
@@ -497,22 +499,24 @@ export default function App() {
 
           {/* Center Hero: Interactive 3D Viewport */}
           <section className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
-            <FitViewport
-              metrics={metrics}
-              skinTone={skinTone}
-              activeOutfitMode={activeOutfitMode}
-              topItem={topItem}
-              bottomItem={bottomItem}
-              dressItem={dressItem}
-              fitPref={fitPref}
-              cameraPreset={cameraPreset}
-              compareMode={compareMode}
-              autoRotate={autoRotate}
-              showFitMap={showFitMap}
-              showBaseBody={showBaseBody}
-              customGlb={customGlb}
-              onAvatarInfoChange={handleAvatarInfoChange}
-            />
+            <WebGLGate>
+              <FitViewport
+                metrics={metrics}
+                skinTone={skinTone}
+                activeOutfitMode={activeOutfitMode}
+                topItem={topItem}
+                bottomItem={bottomItem}
+                dressItem={dressItem}
+                fitPref={fitPref}
+                cameraPreset={cameraPreset}
+                compareMode={compareMode}
+                autoRotate={autoRotate}
+                showFitMap={showFitMap}
+                showBaseBody={showBaseBody}
+                customGlb={customGlb}
+                onAvatarInfoChange={handleAvatarInfoChange}
+              />
+            </WebGLGate>
 
             {/* Floating Live Summary Pill */}
             <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-wrap items-center gap-1.5">
@@ -683,7 +687,7 @@ export default function App() {
 
       {activeView === 'catalog' && (
         <main id="fitcheck-main" tabIndex={-1} className="flex-1">
-          <Suspense fallback={<div className="p-10 text-center text-xs font-medium text-[#6e6961]">Loading catalog…</div>}>
+          <Suspense fallback={<ViewSkeleton />}>
             <CatalogView
               gender={gender}
               metrics={metrics}
@@ -699,7 +703,7 @@ export default function App() {
 
       {activeView === 'paste' && (
         <main id="fitcheck-main" tabIndex={-1} className="flex-1">
-          <Suspense fallback={<div className="p-10 text-center text-xs font-medium text-[#6e6961]">Loading link converter…</div>}>
+          <Suspense fallback={<ViewSkeleton />}>
             <PasteLinkView
               gender={gender}
               metrics={metrics}
@@ -799,7 +803,29 @@ export default function App() {
 
       {/* Partner / Affiliate Settings Modal */}
       {partnerOpen && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <ModalSurface
+              label="Loading Partner Console"
+              className="flex items-center justify-center p-4"
+              onDismiss={() => setPartnerOpen(false)}
+            >
+              <div className="relative w-full max-w-sm rounded-2xl bg-[#fdfcfa] p-6 shadow-xl">
+                <button
+                  type="button"
+                  aria-label="Close loading dialog"
+                  data-initial-focus
+                  onClick={() => setPartnerOpen(false)}
+                  className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full"
+                >
+                  <X aria-hidden="true" className="h-5 w-5" />
+                </button>
+
+                <Spinner label="Loading Partner Console" />
+              </div>
+            </ModalSurface>
+          }
+        >
           <PartnerModal
             open={partnerOpen}
             notification={toast}

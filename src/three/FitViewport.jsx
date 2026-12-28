@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { Spinner } from '../components/resilience/Loading';
+import { useGlb } from '../components/resilience/useGlb';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildHumanGroup, evaluateTorsoPoint, getTorsoSection } from './humanGeometry';
@@ -10,7 +12,6 @@ import {
   buildGlbModestyLayer,
   buildShellGarmentFromModel,
   cloneGlbScene,
-  loadDefaultGlbAvatar,
   normalizeGlbAvatar,
 } from './glbAvatar';
 import { computeBodyMetrics, recommendSize } from '../utils/bodyMath';
@@ -155,19 +156,12 @@ export default function FitViewport({
   const sceneStateRef = useRef(null);
   const [contextLost, setContextLost] = useState(false);
   const [webglError, setWebglError] = useState('');
-  const [defaultGlbState, setDefaultGlbState] = useState({ gender: null, gltf: null });
-
-  // Attempt to load optional sculpted GLB base mesh from public/models/{gender}.glb once per gender
-  useEffect(() => {
-    if (customGlb?.gltf) return;
-    let cancelled = false;
-    loadDefaultGlbAvatar(metrics.gender).then((gltf) => {
-      if (!cancelled) setDefaultGlbState({ gender: metrics.gender, gltf });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [metrics.gender, customGlb]);
+  const {
+    status: avatarStatus,
+    gltf: defaultGltf,
+    percent: avatarPercent,
+    retry: retryAvatar,
+  } = useGlb(customGlb?.gltf ? null : metrics.gender);
 
   // Initialize Three.js Studio Scene once
   useEffect(() => {
@@ -391,8 +385,7 @@ export default function FitViewport({
 
     // Choose active GLB source: user-uploaded > public/models/{gender}.glb > procedural fallback
     const activeGltf =
-      customGlb?.gltf ||
-      (defaultGlbState.gender === metrics.gender ? defaultGlbState.gltf : null);
+      customGlb?.gltf || defaultGltf;
 
     if (activeGltf) {
       const cloned = cloneGlbScene(activeGltf);
@@ -483,7 +476,7 @@ export default function FitViewport({
     // Smoothly keep vertical camera framing matched to user height
     const H = metrics.heightCm / 100;
     controls.target.y = H * 0.52;
-  }, [metrics, skinTone, activeOutfitMode, topItem, bottomItem, dressItem, fitPref, compareMode, showFitMap, showBaseBody, customGlb, defaultGlbState, onAvatarInfoChange]);
+  }, [metrics, skinTone, activeOutfitMode, topItem, bottomItem, dressItem, fitPref, compareMode, showFitMap, showBaseBody, customGlb, defaultGltf, onAvatarInfoChange]);
 
   // Camera preset transitions
   useEffect(() => {
@@ -514,12 +507,47 @@ export default function FitViewport({
   }, [autoRotate]);
 
   return (
-    <div className="relative h-full w-full">
+    <div className="absolute inset-0">
       <div
         ref={containerRef}
         className="h-full w-full cursor-grab active:cursor-grabbing select-none"
         aria-label="Interactive 3D body try-on viewport"
       />
+      {!contextLost && !webglError && avatarStatus === 'loading' && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#efeae1]/95">
+          <Spinner
+            label="Loading avatar"
+            percent={avatarPercent}
+          />
+        </div>
+      )}
+
+      {!contextLost && !webglError && avatarStatus === 'error' && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-16 z-10 flex justify-center">
+          <div
+            role="alert"
+            className="pointer-events-auto w-full max-w-sm rounded-2xl border border-[#dfd8cc] bg-[#fdfcfa] p-4 text-center shadow-lg"
+          >
+            <h2 className="text-sm font-semibold text-[#1a1917]">
+              The avatar didn't load.
+            </h2>
+
+            <p className="mt-2 text-xs leading-relaxed text-[#6e6961]">
+              Check your connection and try again.
+              A basic avatar is available in the meantime.
+            </p>
+
+            <button
+              type="button"
+              onClick={retryAvatar}
+              className="mt-3 min-h-11 cursor-pointer rounded-xl bg-[#1a1917] px-5 py-2 text-sm font-semibold text-white"
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+
       {(contextLost || webglError) && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#efeae1]/95 p-6 text-center">
           <div className="max-w-sm rounded-2xl border border-[#dfd8cc] bg-[#fdfcfa] p-5 shadow-sm">

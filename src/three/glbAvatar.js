@@ -4,31 +4,43 @@ import { createFabricBumpTexture, createFabricTexture } from '../utils/textures'
 import { FIT_OPTIONS } from '../types/schema';
 
 const loader = new GLTFLoader();
-const defaultUrlCache = new Map(); // url -> { exists: boolean, gltf: object|null }
+const defaultUrlCache = new Map(); // url -> successfully loaded glTF
 
 /**
  * Checks if a default GLB asset exists in public/models/ and loads it once.
  * Returns null cleanly if missing so the viewport falls back to the procedural mannequin.
  */
-export async function loadDefaultGlbAvatar(gender = 'female') {
+export async function loadDefaultGlbAvatar(
+  gender = 'female',
+  onProgress = undefined,
+) {
   const url = `/models/${gender === 'male' ? 'male' : 'female'}.glb`;
+
   if (defaultUrlCache.has(url)) {
     return defaultUrlCache.get(url);
   }
 
   try {
-    const head = await fetch(url, { method: 'HEAD' });
+    const head = await fetch(url, {
+      method: 'HEAD',
+      cache: 'no-store',
+    });
+
     const ct = head.headers.get('content-type') || '';
-    // Vite SPA fallback returns text/html for missing files — ignore those
+
+    // Reject missing assets and SPA HTML fallback responses.
     if (!head.ok || ct.includes('text/html')) {
-      defaultUrlCache.set(url, null);
       return null;
     }
-    const gltf = await loader.loadAsync(url);
+
+    const gltf = await loader.loadAsync(url, onProgress);
+
+    // Cache successful downloads only.
     defaultUrlCache.set(url, gltf);
+
     return gltf;
-  } catch {
-    defaultUrlCache.set(url, null);
+  } catch (error) {
+    console.error('[GLB loader] Model loading failed:', url, error);
     return null;
   }
 }
