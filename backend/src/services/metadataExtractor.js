@@ -1,6 +1,7 @@
 /**
- * Day 11: HTML OpenGraph & JSON-LD metadata extractor for retailer product URLs.
+ * Day 11 & 14: HTML OpenGraph & JSON-LD metadata extractor for retailer product URLs.
  */
+import { safeFetchWithRedirects } from '../utils/ssrfGuard.js';
 
 const ALLOWED_RETAILER_PLATFORMS = new Set(['myntra', 'amazon', 'flipkart', 'meesho', 'ajio']);
 
@@ -231,47 +232,43 @@ async function readBoundedText(response, maxBytes) {
  */
 export async function fetchAndExtractMetadata(
   url,
-  { fetchImpl = globalThis.fetch, timeoutMs = 5000, maxBytes = 1048576 } = {}
+  { fetchImpl = globalThis.fetch, lookupFn, skipDnsCheck = false, timeoutMs = 5000, maxBytes = 1048576 } = {}
 ) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'FitCheck3DBot/1.0 (+https://fitcheck3d.example)',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-    });
+  const fetchResult = await safeFetchWithRedirects(url, {
+    fetchImpl,
+    lookupFn,
+    skipDnsCheck,
+    timeoutMs,
+    maxRedirects: 3,
+    headers: {
+      'User-Agent': 'FitCheck3DBot/1.0 (+https://fitcheck3d.example)',
+      Accept: 'text/html,application/xhtml+xml',
+    },
+  });
 
-    if (res.status >= 300 && res.status < 400) {
-      return { ok: false, reason: 'REDIRECT_BLOCKED', status: res.status };
-    }
-    if (!res.ok) {
-      return { ok: false, reason: `HTTP_${res.status}`, status: res.status };
-    }
-
-    const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
-    if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml+xml')) {
-      return { ok: false, reason: 'NON_HTML_RESPONSE', status: res.status };
-    }
-
-    const html = await readBoundedText(res, maxBytes);
-    const extracted = extractMetadataFromHtml(html, url);
-    return {
-      ok: Boolean(extracted.title || extracted.price !== null || extracted.thumbnailUrl),
-      status: res.status,
-      data: extracted,
-    };
-  } catch (err) {
+  if (!fetchResult.ok) {
     return {
       ok: false,
-      reason: err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'FETCH_ERROR',
-      error: err?.message,
+      reason: fetchResult.reason || 'FETCH_ERROR',
+      error: fetchResult.error,
     };
-  } finally {
-    clearTimeout(timer);
   }
+
+  const res = fetchResult.response;
+  if (!res.ok) {
+    return { ok: false, reason: `HTTP_${res.status}`, status: res.status };
+  }
+
+  const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+  if (ct && !ct.includes('text/html') && !ct.includes('application/xhtml+xml')) {
+    return { ok: false, reason: 'NON_HTML_RESPONSE', status: res.status };
+  }
+
+  const html = await readBoundedText(res, maxBytes);
+  const extracted = extractMetadataFromHtml(html, fetchResult.finalUrl || url);
+  return {
+    ok: Boolean(extracted.title || extracted.price !== null || extracted.thumbnailUrl),
+    status: res.status,
+    data: extracted,
+  };
 }

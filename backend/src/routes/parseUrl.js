@@ -28,7 +28,7 @@ function computeParseConfidence({ metaOk, meta, inferred }) {
   return { confidence: level, confidenceScore: score };
 }
 
-export function createParseUrlRouter({ store, env, fetchImpl } = {}) {
+export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsCheck } = {}) {
   const router = express.Router();
 
   router.post('/', async (req, res, next) => {
@@ -78,7 +78,11 @@ export function createParseUrlRouter({ store, env, fetchImpl } = {}) {
         }
       }
 
-      const metaResult = await fetchAndExtractMetadata(cleanUrl, { fetchImpl });
+      const metaResult = await fetchAndExtractMetadata(cleanUrl, {
+        fetchImpl,
+        lookupFn,
+        skipDnsCheck: skipDnsCheck ?? env?.nodeEnv === 'test',
+      });
       const meta = metaResult.data || {};
       const inferred = inferGarmentFromText({
         url: cleanUrl,
