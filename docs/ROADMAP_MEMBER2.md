@@ -1,0 +1,46 @@
+# FitCheck 3D — 30-Day Launch Roadmap (Member 2: Backend, Data & Affiliate Ops)
+
+**Stack:** Node.js + Express + PostgreSQL  
+**Schedule:** 6 Weeks · 30 Working Days (~2–3 hrs/day)
+
+## Week 1 (Days 1–5) — Backend Foundation & Database Schema
+- [x] **Day 1 — Backend & Repo Setup:** Set up Node/Express + Postgres backend (`backend/`), environment variables (`.env.example`), local dev/test scripts, and GitHub `back-end` branch. *(Done looks like: Running API)*
+- [x] **Day 2 — Database Schema Design:** Created SQL migration (`backend/migrations/001_initial_schema.sql`) and runner (`backend/src/db/migrate.js`) for `users`, `body_profiles`, `saved_looks`, `catalog_items`, `brand_size_charts`, and `affiliate_clicks`.
+- [x] **Day 3 — Auth & Profile/Look APIs:** Implemented `scrypt` + HS256 JWT auth (`/api/auth/register`, `/login`, `/me`) and ownership-checked CRUD endpoints (`/api/profiles`, `/api/looks`).
+- [x] **Day 4 — Click Tracking Endpoints:** Built `POST /api/clicks` and `GET /api/stats` to record outbound affiliate clicks server-side with `subId`, hashed IP, referrer, size, and platform breakdown.
+- [x] **Day 5 — Team Sync #1 (API Contract):** Locked JSON schemas, CORS rules, error envelopes, and Bearer auth headers in `docs/API_CONTRACT_V1.md` and `GET /api/v1`.
+
+## Week 2 (Days 6–10) — Brand Size Charts & Real Catalog
+- [ ] **Day 6 — Brand Size Chart Research:** Collect and normalize Indian & global brand size tables (Levi's, H&M, Zara, Anouk, Libas, Roadster, Snitch).
+- [ ] **Day 7 — Catalog API & Filtering:** Build `GET /api/catalog` supporting gender, platform, slot, search query, pagination, and linked brand size charts.
+- [ ] **Day 8 — Seed 100+ Real Products:** Curate and seed 100–150 real Women & Men outfits across Myntra, Amazon India, Flipkart, and Meesho.
+- [ ] **Day 9 — Server-Side Affiliate Rewriter:** Move/mirror affiliate deep-link generation on the backend (Amazon tag, Cuelinks PID, Admitad, Meesho Creator).
+- [ ] **Day 10 — Team Sync #2 (Data Handover):** Deliver live `/api/catalog` and brand size-chart payloads to Member 1 and verify size matching.
+
+## Week 3 (Days 11–15) — URL Metadata Extractor & Proxy
+- [ ] **Day 11 — URL Metadata Parser API:** Build `POST /api/parse-url` to extract OpenGraph / JSON-LD title, price, brand, and product image from pasted URLs.
+- [ ] **Day 12 — Graceful Slug Fallback:** Integrate slug-based category/color/style inference when retailers block bot requests, returning confidence flags.
+- [ ] **Day 13 — Caching & Rate Limiting:** Add DB/Redis URL-parse caching and IP rate limiting so repeated links return instantaneously.
+- [ ] **Day 14 — Image Proxy & Validation:** Set up safe thumbnail proxy/storage and SSRF protection (block private IPs/non-HTTP schemes) on URL endpoints.
+- [ ] **Day 15 — Team Sync #3 (Integration QA):** End-to-end test of Catalog, Paste Link, Brand Sizing, and Saved Looks with Member 1.
+
+## Week 4 (Days 16–20) — AI Virtual Try-On Pipeline
+- [ ] **Day 16 — Try-On API Evaluation:** Set up Virtual Try-On provider (FASHN / IDM-VTON / Replicate / fal.ai), API keys, and per-request cost caps.
+- [ ] **Day 17 — Async Try-On Job Endpoint:** Build `POST /api/tryon` + `GET /api/tryon/:id` polling and upload generated try-on images to object storage.
+- [ ] **Day 18 — Base Body Reference Library:** Prepare clean neutral studio body reference images per gender & build band (slender, balanced, curvy, plus).
+- [ ] **Day 19 — Result Caching & Quotas:** Cache try-on outputs by `(bodyBand, productUrl)` and enforce daily user quotas to control GPU/API spend.
+- [ ] **Day 20 — Team Sync #4 (Load & Latency QA):** Test AI Try-On end-to-end latency, error recovery, and caching with Member 1.
+
+## Week 5 (Days 21–25) — Affiliate Approvals & Security
+- [ ] **Day 21 — Compliance & Legal Pages:** Publish Privacy Policy, Terms of Use, and clear Affiliate Disclosure pages required for partner network review.
+- [ ] **Day 22 — Affiliate Network Applications:** Apply/verify publisher IDs on Amazon Associates India, Cuelinks, Admitad, and EarnKaro/Meesho Creator.
+- [ ] **Day 23 — Partner Console Backend:** Wire Partner Console stats to real DB click logs and conversion-rate projections.
+- [ ] **Day 24 — Security & Input Audit:** Audit all endpoints for SQL/NoSQL injection, XSS, SSRF, secret exposure, and CORS lock-down.
+- [ ] **Day 25 — Team Sync #5 (Beta Freeze):** Code freeze for v1 beta; run full bug-bash #1 with Member 1 and triage all P0/P1 issues.
+
+## Week 6 (Days 26–30) — Deployment, Monitoring & Launch
+- [ ] **Day 26 — Bug-Bash Fixes:** Fix backend, metadata-parser, and try-on edge cases reported during beta testing.
+- [ ] **Day 27 — Monitoring & Backups:** Add Sentry error tracking, uptime checks, API latency alerts, and automated DB backups.
+- [ ] **Day 28 — CDN & Asset Headers:** Configure CDN caching for generated try-on images and catalog thumbnails.
+- [ ] **Day 29 — Production Deployment:** Deploy backend API to production (Railway/Render/Fly/Supabase), configure custom domain & SSL.
+- [ ] **Day 30 — Launch Day Verification:** Monitor live logs, confirm affiliate tag attribution on real test clicks, and plan v1.1.

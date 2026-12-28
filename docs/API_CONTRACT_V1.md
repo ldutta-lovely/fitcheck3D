@@ -1,0 +1,118 @@
+# FitCheck 3D — API Contract v1 (Team Sync #1 — Day 5)
+
+Locked JSON contract between **Member 1 (`front-end`)** and **Member 2 (`back-end`)**.
+
+## Base URL & CORS Rules
+- **Local Backend:** `http://localhost:4000`
+- **Allowed Origins:** Configured via `CORS_ORIGIN` (default: `http://localhost:5173`)
+- **Allowed Methods:** `GET, POST, PUT, DELETE, OPTIONS`
+- **Allowed Headers:** `Content-Type, Authorization`
+- **Credentials:** `true`
+
+## Authentication Header
+Protected endpoints require a Bearer JWT returned by `/api/auth/register` or `/api/auth/login`:
+```http
+Authorization: Bearer <token>
+```
+
+## Standard Error Envelope
+All non-2xx responses return JSON:
+```json
+{
+  "error": "Human-readable message",
+  "code": "VALIDATION_ERROR",
+  "details": ["optional array of field validation messages"]
+}
+```
+Common codes: `VALIDATION_ERROR` (`400`), `INVALID_JSON` (`400`), `INVALID_ID` (`400`), `UNAUTHORIZED` (`401`), `INVALID_TOKEN` (`401`), `INVALID_CREDENTIALS` (`401`), `NOT_FOUND` (`404`), `EMAIL_EXISTS` (`409`), `RATE_LIMITED` (`429`), `INTERNAL_ERROR` (`500`).
+
+---
+
+## 1. Health & Discovery
+- `GET /api/health` → `200 OK`
+  ```json
+  {
+    "status": "ok",
+    "service": "fitcheck-3d-backend",
+    "environment": "development",
+    "storageMode": "postgres",
+    "uptimeSeconds": 12,
+    "timestamp": "2026-12-28T11:00:00.000Z",
+    "database": { "ok": true, "status": "connected", "latencyMs": 3 }
+  }
+  ```
+- `GET /api/v1` → `200 OK` (returns live & planned endpoint directory).
+
+## 2. Authentication
+- `POST /api/auth/register`
+  - **Body:** `{ "name": "Aarav", "email": "aarav@example.com", "password": "password123" }`
+  - **Response (`201`):** `{ "token": "...", "expiresIn": 604800, "user": { "id", "email", "name", "role", "createdAt" } }`
+- `POST /api/auth/login`
+  - **Body:** `{ "email": "aarav@example.com", "password": "password123" }`
+  - **Response (`200`):** `{ "token": "...", "expiresIn": 604800, "user": { ... } }`
+- `GET /api/auth/me` *(Auth required)*
+  - **Response (`200`):** `{ "user": { ... } }`
+
+## 3. Body Profiles (`/api/profiles`, Auth required)
+Shared field bounds (matching frontend `src/types/schema.js` & `src/utils/bodyMath.js`):
+- `gender`: `'female' | 'male'`
+- `heightCm`: integer `122..198`
+- `weightKg`: number `35..150`
+- `shape`: female (`slim | balanced | pear | athletic | apple`), male (`slim | balanced | athletic | broad | apple`)
+- `skinToneId`: string (e.g. `'wheatish'`)
+- `fitPref`: `'snug' | 'regular' | 'relaxed' | 'oversized'`
+- `customMeasurements`: `null` or `{ chest?: 66..150, waist?: 50..145, hip?: 72..160 }`
+
+Endpoints:
+- `GET /api/profiles` → `{ "profiles": [ ... ] }`
+- `POST /api/profiles` → `201` `{ "profile": { ... } }`
+- `GET /api/profiles/:id` → `200` `{ "profile": { ... } }`
+- `PUT /api/profiles/:id` → `200` `{ "profile": { ... } }` *(partial updates supported; `isDefault: true` unsets prior default)*
+- `DELETE /api/profiles/:id` → `200` `{ "deleted": true, "id": "..." }`
+
+## 4. Saved Looks (`/api/looks`, Auth required)
+Additional fields:
+- `name`: string (`1..120`)
+- `swatch`: hex color (e.g. `'#8f3d2e'`)
+- `activeOutfitMode`: `'separates' | 'dress'`
+- `profileId`: `UUID | null` (must belong to authenticated user)
+- `topItem`, `bottomItem`, `dressItem`: `null` or garment snapshot `{ id, title, brand, platform, slot, style, color, pattern, price, url }`
+
+Endpoints:
+- `GET /api/looks?limit=50&offset=0` → `{ "looks": [ ... ], "total": 2, "limit": 50, "offset": 0 }`
+- `POST /api/looks` → `201` `{ "look": { ... } }`
+- `GET /api/looks/:id` → `200` `{ "look": { ... } }`
+- `PUT /api/looks/:id` → `200` `{ "look": { ... } }`
+- `DELETE /api/looks/:id` → `200` `{ "deleted": true, "id": "..." }`
+
+## 5. Affiliate Click Tracking & Stats
+- `POST /api/clicks` *(Optional auth — associates `userId` when Bearer token is present)*
+  - **Body:**
+    ```json
+    {
+      "title": "Jaipur Block-Print Cotton Kurta",
+      "platform": "myntra",
+      "priceInr": 899,
+      "commissionRate": 8.5,
+      "recommendedSize": "M",
+      "targetUrl": "https://linksredirect.com/?pid=FITCHECK_PID&url=...",
+      "itemRef": "w-kurta-1"
+    }
+    ```
+  - **Response (`201`):** `{ "click": { "id", "subId", "estCommissionInr", "createdAt", ... } }`
+- `GET /api/stats?days=30&limit=20&platform=myntra`
+  - **Response (`200`):**
+    ```json
+    {
+      "windowDays": 30,
+      "platformFilter": null,
+      "totalClicks": 12,
+      "totalGrossInr": 11480,
+      "estTotalCommissionInr": 942.5,
+      "projected10kClicksInr": 30613,
+      "byPlatform": [
+        { "platform": "myntra", "clicks": 6, "grossInr": 6200, "estCommissionInr": 527 }
+      ],
+      "recentClicks": [ ... ]
+    }
+    ```

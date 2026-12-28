@@ -1,0 +1,134 @@
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { getEnv } from './config/env.js';
+import { createStore } from './db/store.js';
+import { createAuthMiddleware } from './middleware/auth.js';
+import { createRateLimiter } from './middleware/rateLimit.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createClicksRouter } from './routes/clicks.js';
+import { createLooksRouter } from './routes/looks.js';
+import { createProfilesRouter } from './routes/profiles.js';
+
+/**
+ * Builds the Express application with Days 1–5 routes, CORS, security headers, and error handling.
+ */
+export function createApp({ store, dbHealthCheck, env = getEnv(), enableRateLimit } = {}) {
+  const activeStore = store || createStore({ env });
+  const { requireAuth, optionalAuth } = createAuthMiddleware(env.authSecret);
+  const useRateLimit = enableRateLimit ?? env.nodeEnv !== 'test';
+  const authLimiter = createRateLimiter({ windowMs: 60_000, max: 30, enabled: useRateLimit });
+  const clickLimiter = createRateLimiter({ windowMs: 60_000, max: 120, enabled: useRateLimit });
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, callback) {
+        // Allow non-browser clients (curl/tests) and configured web origins
+        if (!origin || env.corsOrigins.includes('*') || env.corsOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/', (_req, res) => {
+    res.json({
+      service: 'fitcheck-3d-backend',
+      version: '1.0.0',
+      roadmapDay: 5,
+      storageMode: activeStore.mode,
+      status: 'ok',
+      docs: '/api/v1',
+      health: '/api/health',
+    });
+  });
+
+  app.get('/api/health', async (_req, res, next) => {
+    try {
+      const database = dbHealthCheck
+        ? await dbHealthCheck()
+        : await activeStore.healthCheck();
+
+      res.status(200).json({
+        status: 'ok',
+        service: 'fitcheck-3d-backend',
+        environment: env.nodeEnv,
+        storageMode: activeStore.mode,
+        uptimeSeconds: Math.round(process.uptime()),
+        timestamp: new Date().toISOString(),
+        database,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/v1', (_req, res) => {
+    res.json({
+      version: 'v1',
+      status: 'week-1-locked',
+      contractDoc: 'docs/API_CONTRACT_V1.md',
+      endpoints: {
+        health: ['GET /api/health'],
+        auth: ['POST /api/auth/register', 'POST /api/auth/login', 'GET /api/auth/me'],
+        profiles: [
+          'GET /api/profiles',
+          'POST /api/profiles',
+          'GET /api/profiles/:id',
+          'PUT /api/profiles/:id',
+          'DELETE /api/profiles/:id',
+        ],
+        looks: [
+          'GET /api/looks',
+          'POST /api/looks',
+          'GET /api/looks/:id',
+          'PUT /api/looks/:id',
+          'DELETE /api/looks/:id',
+        ],
+        affiliate: ['POST /api/clicks', 'GET /api/stats'],
+      },
+      planned: [
+        'GET /api/catalog (Day 7)',
+        'POST /api/parse-url (Day 11)',
+        'POST /api/tryon & GET /api/tryon/:id (Day 17)',
+      ],
+    });
+  });
+
+  app.use('/api/auth', authLimiter, createAuthRouter({ store: activeStore, env, requireAuth }));
+  app.use('/api/profiles', createProfilesRouter({ store: activeStore, requireAuth }));
+  app.use('/api/looks', createLooksRouter({ store: activeStore, requireAuth }));
+  app.use('/api', clickLimiter, createClicksRouter({ store: activeStore, optionalAuth }));
+
+  app.use((req, res) => {
+    res.status(404).json({
+      error: 'Not Found',
+      code: 'NOT_FOUND',
+      path: req.originalUrl,
+    });
+  });
+
+  app.use((err, _req, res, _next) => {
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({
+        error: 'Malformed JSON request body',
+        code: 'INVALID_JSON',
+      });
+    }
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      error: status >= 500 ? 'Internal Server Error' : err.message,
+      code: status >= 500 ? 'INTERNAL_ERROR' : err.code || 'REQUEST_ERROR',
+    });
+  });
+
+  return app;
+}
