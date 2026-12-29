@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendCachedAsset } from '../utils/cdnHeaders.js';
 import { ALLOWED_IMAGE_MIME_TYPES, validateAndReadRasterImage } from '../utils/imageValidator.js';
 import { safeFetchWithRedirects } from '../utils/ssrfGuard.js';
 
@@ -67,12 +68,12 @@ export function createImageProxyRouter({ fetchImpl, lookupFn, skipDnsCheck = fal
         });
       }
 
-      res.setHeader('Content-Type', validated.mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Security-Policy', "default-src 'none'");
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-      return res.status(200).send(validated.buffer);
+      return sendCachedAsset(req, res, {
+        payload: validated.buffer,
+        contentType: validated.mimeType,
+        maxAgeSeconds: 86400,
+        staleWhileRevalidateSeconds: 604800,
+      });
     } catch (err) {
       return next(err);
     }

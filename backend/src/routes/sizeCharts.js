@@ -34,6 +34,7 @@ export function createSizeChartsRouter({ store }) {
 
       const rows = await store.listBrandSizeCharts({ brand, gender, slot });
       const brands = Array.from(new Set(rows.map((r) => r.brand)));
+      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
       return res.status(200).json({ brands, count: rows.length, rows });
     } catch (err) {
       return next(err);

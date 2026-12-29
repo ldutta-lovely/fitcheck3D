@@ -97,5 +97,6 @@ export function getEnv(source = process.env) {
       backupDir: (source.BACKUP_DIR || './backups').trim() || './backups',
       backupRetentionDays: Math.floor(numOpt(source.BACKUP_RETENTION_DAYS, 14, 1)),
     },
+    cdnAssetBaseUrl: (source.CDN_ASSET_BASE_URL || '').trim(),
   };
 }

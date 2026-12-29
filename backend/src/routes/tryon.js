@@ -10,6 +10,7 @@ import { canonicalizeProductUrl } from '../services/metadataExtractor.js';
 import { createTryonStorage } from '../services/storageService.js';
 import { createTryonProvider, getTryonProviderStatus } from '../services/tryonProvider.js';
 import { safeFetchWithRedirects } from '../utils/ssrfGuard.js';
+import { buildCdnAssetUrl, sendCachedAsset } from '../utils/cdnHeaders.js';
 import { TRYON_OUTPUT_MIME_TYPES, validateAndReadRasterImage } from '../utils/imageValidator.js';
 import { hashIp } from '../utils/security.js';
 import { isPlainObject, isUuid, VALID_GENDERS, validateStandardHttpUrl } from '../utils/validators.js';
@@ -113,12 +114,12 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         code: 'NOT_FOUND',
       });
     }
-    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'");
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-    return res.status(200).send(svg);
+    return sendCachedAsset(req, res, {
+      payload: svg,
+      contentType: 'image/svg+xml; charset=utf-8',
+      maxAgeSeconds: 86400,
+      staleWhileRevalidateSeconds: 604800,
+    });
   });
 
   router.get('/assets/:key', async (req, res, next) => {
@@ -130,11 +131,13 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
           code: obj.reason === 'INVALID_KEY' ? 'INVALID_ID' : 'NOT_FOUND',
         });
       }
-      res.setHeader('Content-Type', obj.mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Content-Security-Policy', "default-src 'none'");
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-      return res.status(200).send(obj.buffer);
+      return sendCachedAsset(req, res, {
+        payload: obj.buffer,
+        contentType: obj.mimeType,
+        maxAgeSeconds: 604800,
+        staleWhileRevalidateSeconds: 2592000,
+        immutable: true,
+      });
     } catch (err) {
       return next(err);
     }
@@ -466,10 +469,11 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
             const key = `tryon_${job.id.replace(/-/g, '')}.${ext}`;
             const stored = await storage.putObject({ key, buffer: outBuf, mimeType });
 
+            const publicResultUrl = buildCdnAssetUrl(stored.publicPath, env.cdnAssetBaseUrl);
             await store.updateTryonJob(job.id, {
               status: 'completed',
               providerJobId: submitRes.providerJobId,
-              resultImageUrl: stored.publicPath,
+              resultImageUrl: publicResultUrl,
               storageKey: stored.key,
               costInr: submitRes.costInr ?? 0,
               latencyMs: Date.now() - startedAt,
@@ -481,7 +485,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
               bodyBand,
               slot,
               productUrl,
-              resultImageUrl: stored.publicPath,
+              resultImageUrl: publicResultUrl,
               storageKey: stored.key,
               provider: providerStatus.provider,
               ttlMs: env.tryon.cacheTtlMs,

@@ -168,6 +168,7 @@ export function createCatalogRouter({ store, env }) {
         return enrichCatalogItem(item, aff, includeSizeCharts ? chartRows : null, sizeMatch);
       });
 
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
       return res.status(200).json({
         items,
         pagination: {
@@ -196,6 +197,7 @@ export function createCatalogRouter({ store, env }) {
       const sizeChart = resolveChartRows(chartMap, item.sizeChartBrand || item.brand, item.gender, item.slot);
       const aff = rewriteAffiliateUrl(item.productUrl, { ...affiliateOpts(), platform: item.platform });
 
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
       return res.status(200).json({
         item: enrichCatalogItem(item, aff, sizeChart, null),
       });
