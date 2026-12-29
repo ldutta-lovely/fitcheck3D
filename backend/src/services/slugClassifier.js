@@ -48,7 +48,12 @@ export function inferGarmentFromText({ url, titleText = null, platform = 'other'
 
   // Infer gender
   let gender = fallbackGender;
-  if (hasWord(combinedText, 'women|woman|female|ladies|girl|kurti|kurtis|saree|anarkali|palazzo|skirt|dress|crop|croptop')) {
+  if (
+    hasWord(
+      combinedText,
+      'women|woman|female|ladies|girl|kurti|kurtis|saree|anarkali|palazzo|skirt|dress|crop|croptop|lehenga|blouse|leggings|jeggings|salwar|dupatta|camisole|choli|sharara'
+    )
+  ) {
     gender = 'female';
     inferredFields.push('gender');
   } else if (hasWord(combinedText, 'men|man|male|boys|mens')) {
@@ -62,7 +67,7 @@ export function inferGarmentFromText({ url, titleText = null, platform = 'other'
   let color = '#4b6e8c';
   let matchedStyle = false;
 
-  if (hasWord(combinedText, 'anarkali|gown|maxi')) {
+  if (hasWord(combinedText, 'anarkali|gown|maxi|lehenga|sharara')) {
     slot = 'dress';
     style = 'anarkali';
     pattern = 'blockprint';
@@ -90,7 +95,7 @@ export function inferGarmentFromText({ url, titleText = null, platform = 'other'
     color = '#d4a3a0';
     gender = 'female';
     matchedStyle = true;
-  } else if (hasWord(combinedText, 'palazzo|wide[-\\s]?leg|culotte')) {
+  } else if (hasWord(combinedText, 'palazzo|wide[-\\s]?leg|culotte|salwar|leggings|jeggings')) {
     slot = 'bottom';
     style = 'palazzo';
     pattern = 'linen';
@@ -146,7 +151,7 @@ export function inferGarmentFromText({ url, titleText = null, platform = 'other'
     pattern = 'linen';
     color = '#1e3a5f';
     matchedStyle = true;
-  } else if (hasWord(combinedText, 'crop|croptop')) {
+  } else if (hasWord(combinedText, 'crop|croptop|blouse|camisole|choli')) {
     slot = 'top';
     style = 'croptop';
     pattern = 'cotton';
@@ -222,6 +227,11 @@ export function inferGarmentFromText({ url, titleText = null, platform = 'other'
     ['bewakoof', 'Bewakoof'],
     ['hrx', 'HRX'],
     ['biba', 'Biba'],
+    ['fabindia', 'Fabindia'],
+    ['allen\\s+solly|allen-solly', 'Allen Solly'],
+    ['rare\\s+rabbit|rare-rabbit', 'Rare Rabbit'],
+    ['louis\\s+philippe|louis-philippe', 'Louis Philippe'],
+    ['peter\\s+england|peter-england', 'Peter England'],
   ];
   let inferredBrand = null;
   for (const [rx, label] of KNOWN_BRANDS) {

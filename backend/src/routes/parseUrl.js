@@ -96,17 +96,21 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
       let resolvedPlatform = platform;
       if (metaResult.finalUrl && metaResult.finalUrl !== cleanUrl) {
         const destCheck = validateStandardHttpUrl(metaResult.finalUrl);
-        if (destCheck.ok) {
-          const destPlatform = detectPlatformFromUrl(destCheck.url);
-          if (!isSupportedRetailerPlatform(destPlatform)) {
-            return res.status(422).json({
-              error: 'Redirected destination is not a supported retailer.',
-              code: 'UNSUPPORTED_RETAILER',
-            });
-          }
-          resolvedUrl = canonicalizeProductUrl(destCheck.url);
-          resolvedPlatform = destPlatform;
+        if (!destCheck.ok) {
+          return res.status(422).json({
+            error: `Redirected destination rejected: ${destCheck.error}`,
+            code: 'VALIDATION_ERROR',
+          });
         }
+        const destPlatform = detectPlatformFromUrl(destCheck.url);
+        if (!isSupportedRetailerPlatform(destPlatform)) {
+          return res.status(422).json({
+            error: 'Redirected destination is not a supported retailer.',
+            code: 'UNSUPPORTED_RETAILER',
+          });
+        }
+        resolvedUrl = canonicalizeProductUrl(destCheck.url);
+        resolvedPlatform = destPlatform;
       }
 
       const inferred = inferGarmentFromText({
@@ -129,7 +133,7 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         color: inferred.color,
         pattern: inferred.pattern,
         price: meta.price ?? null,
-        currency: 'INR',
+        currency: meta.ignoredCurrency ? null : 'INR',
         commissionRate: PLATFORM_DEFAULT_RATES[resolvedPlatform] ?? null,
         url: resolvedUrl,
         thumbnailUrl: meta.thumbnailUrl ?? null,

@@ -102,6 +102,8 @@ function extractOutputUrl(data) {
   if (!data || typeof data !== 'object') return null;
   const fromOutput = Array.isArray(data.output) ? data.output[0] : data.output;
   if (typeof fromOutput === 'string' && fromOutput.trim()) return fromOutput.trim();
+  if (typeof data.output_url === 'string' && data.output_url.trim()) return data.output_url.trim();
+  if (typeof data.result_url === 'string' && data.result_url.trim()) return data.result_url.trim();
   if (typeof data.image?.url === 'string' && data.image.url.trim()) return data.image.url.trim();
   if (Array.isArray(data.images) && typeof data.images[0]?.url === 'string' && data.images[0].url.trim()) {
     return data.images[0].url.trim();

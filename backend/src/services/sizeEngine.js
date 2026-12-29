@@ -76,8 +76,9 @@ export function matchBrandSize({
   }
 
   const chosen = sortedRows[chosenIdx];
+  const prefersDownAlternate = fitPref === 'snug' || fitPref === 'relaxed' || fitPref === 'oversized';
   const alternate =
-    chosenIdx > 0 && fitPref === 'snug'
+    chosenIdx > 0 && prefersDownAlternate
       ? sortedRows[chosenIdx - 1].sizeLabel
       : chosenIdx < sortedRows.length - 1
       ? sortedRows[chosenIdx + 1].sizeLabel
@@ -87,9 +88,9 @@ export function matchBrandSize({
   const waistMid = midpoint(chosen.waistMinCm, chosen.waistMaxCm);
   const hipMid = midpoint(chosen.hipMinCm, chosen.hipMaxCm);
 
-  const chestDiff = chestMid !== null && chestCm ? chestMid - chestCm : 0;
-  const waistDiff = waistMid !== null && waistCm ? waistMid - waistCm : 0;
-  const hipDiff = hipMid !== null && hipCm ? hipMid - hipCm : 0;
+  const chestDiff = chestMid !== null && chestCm !== null && chestCm !== undefined ? chestMid - chestCm : 0;
+  const waistDiff = waistMid !== null && waistCm !== null && waistCm !== undefined ? waistMid - waistCm : 0;
+  const hipDiff = hipMid !== null && hipCm !== null && hipCm !== undefined ? hipMid - hipCm : 0;
 
   return {
     brand: chosen.brand,

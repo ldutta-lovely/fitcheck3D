@@ -194,6 +194,15 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         }
         bodyBandInput = normalizedInput;
       }
+      if (req.body.bmi !== undefined && req.body.bmi !== null) {
+        const numericBmi = Number(req.body.bmi);
+        if (!Number.isFinite(numericBmi) || numericBmi < 10 || numericBmi > 80) {
+          return res.status(422).json({
+            error: 'bmi must be a valid number between 10 and 80',
+            code: 'VALIDATION_ERROR',
+          });
+        }
+      }
       if (req.body.refresh !== undefined && typeof req.body.refresh !== 'boolean') {
         return res.status(422).json({
           error: 'refresh must be a boolean',
@@ -265,6 +274,10 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         const slotPromise = new Promise((r) => {
           resolveInFlight = r;
         });
+        if (inFlightJobs.size > 500) {
+          const oldestInFlight = inFlightJobs.keys().next().value;
+          inFlightJobs.delete(oldestInFlight);
+        }
         inFlightJobs.set(inFlightKey, slotPromise);
       }
 

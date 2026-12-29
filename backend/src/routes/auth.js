@@ -2,6 +2,8 @@ import express from 'express';
 import { hashPassword, signToken, verifyPassword } from '../utils/security.js';
 import { validateLoginInput, validateRegisterInput } from '../utils/validators.js';
 
+const DUMMY_SCRYPT_HASH = `scrypt$${'0'.repeat(32)}$${'0'.repeat(128)}`;
+
 function toPublicUser(user) {
   return {
     id: user.id,
@@ -76,6 +78,7 @@ export function createAuthRouter({ store, env, requireAuth }) {
 
       const user = await store.findUserByEmail(parsed.data.email);
       if (!user) {
+        await verifyPassword(parsed.data.password, DUMMY_SCRYPT_HASH);
         return res.status(401).json({
           error: 'Invalid email or password',
           code: 'INVALID_CREDENTIALS',
