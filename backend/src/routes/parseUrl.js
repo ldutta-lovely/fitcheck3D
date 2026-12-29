@@ -11,7 +11,7 @@ import {
   isPlainObject,
   PLATFORM_DEFAULT_RATES,
   VALID_GENDERS,
-  validateHttpUrl,
+  validateStandardHttpUrl,
 } from '../utils/validators.js';
 
 function computeParseConfidence({ metaOk, meta, inferred }) {
@@ -40,7 +40,7 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         });
       }
 
-      const urlCheck = validateHttpUrl(req.body.url);
+      const urlCheck = validateStandardHttpUrl(req.body.url);
       if (!urlCheck.ok) {
         return res.status(422).json({
           error: `Invalid product URL: ${urlCheck.error}`,
@@ -65,6 +65,12 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         });
       }
 
+      if (req.body.refresh !== undefined && typeof req.body.refresh !== 'boolean') {
+        return res.status(422).json({
+          error: 'refresh must be a boolean',
+          code: 'VALIDATION_ERROR',
+        });
+      }
       const refresh = req.body.refresh === true;
       const cacheKey = `${cleanUrl}::${fallbackGender}`;
       if (!refresh && store?.getCachedParsedUrl) {
@@ -81,7 +87,7 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
       const metaResult = await fetchAndExtractMetadata(cleanUrl, {
         fetchImpl,
         lookupFn,
-        skipDnsCheck: skipDnsCheck ?? env?.nodeEnv === 'test',
+        skipDnsCheck: skipDnsCheck ?? (env?.nodeEnv === 'test' && !lookupFn),
       });
       const meta = metaResult.data || {};
 
@@ -89,7 +95,7 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
       let resolvedUrl = cleanUrl;
       let resolvedPlatform = platform;
       if (metaResult.finalUrl && metaResult.finalUrl !== cleanUrl) {
-        const destCheck = validateHttpUrl(metaResult.finalUrl);
+        const destCheck = validateStandardHttpUrl(metaResult.finalUrl);
         if (destCheck.ok) {
           const destPlatform = detectPlatformFromUrl(destCheck.url);
           if (!isSupportedRetailerPlatform(destPlatform)) {

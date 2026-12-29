@@ -253,7 +253,7 @@ function sanitizeGarmentSnapshot(raw) {
     color: typeof raw.color === 'string' ? raw.color.slice(0, 24) : '#4b6e8c',
     pattern: typeof raw.pattern === 'string' ? raw.pattern.slice(0, 32) : 'cotton',
     price: Number.isFinite(Number(raw.price)) && Number(raw.price) >= 0 ? Math.round(Number(raw.price)) : 0,
-    url: typeof raw.url === 'string' && validateHttpUrl(raw.url).ok ? raw.url.trim() : null,
+    url: typeof raw.url === 'string' && validateStandardHttpUrl(raw.url).ok ? raw.url.trim() : null,
   };
 }
 
@@ -319,7 +319,7 @@ export function validateClickInput(body) {
   const errors = [];
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   const platform = typeof body.platform === 'string' ? body.platform.trim().toLowerCase() : 'other';
-  const targetCheck = validateHttpUrl(body.targetUrl);
+  const targetCheck = validateStandardHttpUrl(body.targetUrl);
 
   if (title.length < 1 || title.length > 200) {
     errors.push('title must be 1–200 characters');

@@ -33,6 +33,13 @@ export function getEnv(source = process.env) {
   if (nodeEnv === 'production' && authSecret.length < 32) {
     throw new Error('AUTH_SECRET must be set to at least 32 characters in production.');
   }
+  if (nodeEnv === 'production' && (corsOrigins.length === 0 || corsOrigins.includes('*'))) {
+    throw new Error('CORS_ORIGIN must explicitly list allowed origins and cannot be "*" in production.');
+  }
+  const partnerConsoleKey = (source.PARTNER_CONSOLE_KEY || '').trim();
+  if (nodeEnv === 'production' && partnerConsoleKey.length > 0 && partnerConsoleKey.length < 24) {
+    throw new Error('PARTNER_CONSOLE_KEY must be at least 24 characters in production.');
+  }
 
   const ttlRaw = Number(source.AUTH_TTL_SECONDS || 604800);
   const authTtlSeconds = Number.isFinite(ttlRaw) && ttlRaw >= 60 ? ttlRaw : 604800;
@@ -79,7 +86,7 @@ export function getEnv(source = process.env) {
     admitadCode: (source.ADMITAD_CODE || 'fitcheck3d').trim(),
     meeshoCreatorId: (source.MEESHO_CREATOR_ID || 'fitcheck3d').trim(),
     earnkaroId: (source.EARNKARO_ID || '').trim(),
-    partnerConsoleKey: (source.PARTNER_CONSOLE_KEY || '').trim(),
+    partnerConsoleKey,
     legalContactEmail: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(source.LEGAL_CONTACT_EMAIL || '').trim())
       ? String(source.LEGAL_CONTACT_EMAIL).trim()
       : 'compliance@fitcheck3d.app',

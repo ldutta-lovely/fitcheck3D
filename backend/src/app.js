@@ -60,7 +60,26 @@ export function createApp({
       credentials: !hasWildcardOrigin,
     })
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '256kb' }));
+
+  const hasNullByte = (value, depth = 0) => {
+    if (depth > 10 || value === null || value === undefined) return false;
+    if (typeof value === 'string') return value.includes('\0');
+    if (Array.isArray(value)) return value.some((item) => hasNullByte(item, depth + 1));
+    if (typeof value === 'object') {
+      return Object.entries(value).some(([k, v]) => k.includes('\0') || hasNullByte(v, depth + 1));
+    }
+    return false;
+  };
+  app.use((req, res, next) => {
+    if (hasNullByte(req.query) || hasNullByte(req.params) || hasNullByte(req.body)) {
+      return res.status(400).json({
+        error: 'Invalid characters (null bytes) in request input',
+        code: 'VALIDATION_ERROR',
+      });
+    }
+    return next();
+  });
 
   app.get('/', (_req, res) => {
     res.json({
@@ -80,6 +99,11 @@ export function createApp({
         ? await dbHealthCheck()
         : await activeStore.healthCheck();
 
+      const safeDatabase =
+        env.nodeEnv === 'production' && database?.error
+          ? { ...database, error: 'Database connectivity check failed' }
+          : database;
+
       res.status(200).json({
         status: 'ok',
         service: 'fitcheck-3d-backend',
@@ -87,7 +111,7 @@ export function createApp({
         storageMode: activeStore.mode,
         uptimeSeconds: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
-        database,
+        database: safeDatabase,
       });
     } catch (err) {
       next(err);
@@ -180,7 +204,7 @@ export function createApp({
     res.status(404).json({
       error: 'Not Found',
       code: 'NOT_FOUND',
-      path: req.originalUrl,
+      path: String(req.originalUrl || '').slice(0, 200),
     });
   });
 
@@ -189,6 +213,12 @@ export function createApp({
       return res.status(400).json({
         error: 'Malformed JSON request body',
         code: 'INVALID_JSON',
+      });
+    }
+    if (err?.type === 'entity.too.large') {
+      return res.status(413).json({
+        error: 'Request payload too large',
+        code: 'PAYLOAD_TOO_LARGE',
       });
     }
     const status = err.statusCode || 500;
