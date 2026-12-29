@@ -78,5 +78,8 @@ export function getEnv(source = process.env) {
     cuelinksPid: (source.CUELINKS_PID || 'FITCHECK_PID').trim(),
     admitadCode: (source.ADMITAD_CODE || 'fitcheck3d').trim(),
     meeshoCreatorId: (source.MEESHO_CREATOR_ID || 'fitcheck3d').trim(),
+    legalContactEmail: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(source.LEGAL_CONTACT_EMAIL || '').trim())
+      ? String(source.LEGAL_CONTACT_EMAIL).trim()
+      : 'compliance@fitcheck3d.app',
   };
 }

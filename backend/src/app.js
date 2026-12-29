@@ -10,6 +10,7 @@ import { createAffiliateRouter } from './routes/affiliate.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createClicksRouter } from './routes/clicks.js';
 import { createImageProxyRouter } from './routes/imageProxy.js';
+import { createLegalRouter } from './routes/legal.js';
 import { createLooksRouter } from './routes/looks.js';
 import { createParseUrlRouter } from './routes/parseUrl.js';
 import { createProfilesRouter } from './routes/profiles.js';
@@ -152,6 +153,8 @@ export function createApp({
       postLimiter: tryonLimiter,
     })
   );
+  app.use('/api/legal', createLegalRouter({ env, defaultFormat: 'json' }));
+  app.use('/legal', createLegalRouter({ env, defaultFormat: 'html' }));
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
   app.use(
     '/api/parse-url',
