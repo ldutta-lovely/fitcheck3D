@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import {
+  BODY_BANDS,
+  getBodyReference,
+  listBodyReferences,
+  renderStudioReferenceSvg,
+} from '../../data/bodyReferences.js';
 import { canonicalizeProductUrl } from '../services/metadataExtractor.js';
 import { createTryonStorage } from '../services/storageService.js';
 import { createTryonProvider, getTryonProviderStatus } from '../services/tryonProvider.js';
@@ -7,14 +13,14 @@ import { safeFetchWithRedirects } from '../utils/ssrfGuard.js';
 import { TRYON_OUTPUT_MIME_TYPES, validateAndReadRasterImage } from '../utils/imageValidator.js';
 import { isPlainObject, isUuid, VALID_GENDERS, validateStandardHttpUrl } from '../utils/validators.js';
 
-const VALID_BODY_BANDS = ['slender', 'balanced', 'curvy', 'plus'];
 const VALID_SLOTS = ['top', 'bottom', 'dress'];
 
 export function resolveBodyBand({ bodyBand, bmi }) {
-  if (bodyBand && VALID_BODY_BANDS.includes(bodyBand)) return bodyBand;
+  const normalizedBand = typeof bodyBand === 'string' ? bodyBand.trim().toLowerCase() : bodyBand;
+  if (normalizedBand && BODY_BANDS.includes(normalizedBand)) return normalizedBand;
   const numBmi = Number(bmi);
   if (Number.isFinite(numBmi) && numBmi > 0) {
-    if (numBmi < 18.5) return 'slender';
+    if (numBmi < 20) return 'slender';
     if (numBmi < 25) return 'balanced';
     if (numBmi < 30) return 'curvy';
     return 'plus';
@@ -34,6 +40,53 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
   router.get('/providers', (_req, res) => {
     const status = getTryonProviderStatus(env.tryon);
     return res.status(200).json(status);
+  });
+
+  router.get('/references', (req, res) => {
+    if (Array.isArray(req.query.gender) || Array.isArray(req.query.bodyBand)) {
+      return res.status(400).json({
+        error: 'Duplicate gender or bodyBand query parameter is not allowed',
+        code: 'BAD_REQUEST',
+      });
+    }
+    const gender = req.query.gender !== undefined ? String(req.query.gender).trim().toLowerCase() : undefined;
+    const bodyBand = req.query.bodyBand !== undefined ? String(req.query.bodyBand).trim().toLowerCase() : undefined;
+
+    if (gender !== undefined && gender !== '' && !VALID_GENDERS.includes(gender)) {
+      return res.status(400).json({
+        error: `gender filter must be one of: ${VALID_GENDERS.join(', ')}`,
+        code: 'BAD_REQUEST',
+      });
+    }
+    if (bodyBand !== undefined && bodyBand !== '' && !BODY_BANDS.includes(bodyBand)) {
+      return res.status(400).json({
+        error: `bodyBand filter must be one of: ${BODY_BANDS.join(', ')}`,
+        code: 'BAD_REQUEST',
+      });
+    }
+
+    const references = listBodyReferences({
+      gender: gender || undefined,
+      bodyBand: bodyBand || undefined,
+      referenceBaseUrl: env.tryon.referenceBaseUrl,
+    });
+    return res.json({ count: references.length, references });
+  });
+
+  router.get('/references/:gender/:band/preview', (req, res) => {
+    const svg = renderStudioReferenceSvg({ gender: req.params.gender, bodyBand: req.params.band });
+    if (!svg) {
+      return res.status(404).json({
+        error: 'Studio body reference not found',
+        code: 'NOT_FOUND',
+      });
+    }
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.status(200).send(svg);
   });
 
   router.get('/assets/:key', async (req, res, next) => {
@@ -76,9 +129,9 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         return res.status(422).json({ error: 'dress slot is only supported for female try-on', code: 'VALIDATION_ERROR' });
       }
 
-      if (req.body.bodyBand !== undefined && !VALID_BODY_BANDS.includes(req.body.bodyBand)) {
+      if (req.body.bodyBand !== undefined && !BODY_BANDS.includes(req.body.bodyBand)) {
         return res.status(422).json({
-          error: `bodyBand must be one of: ${VALID_BODY_BANDS.join(', ')}`,
+          error: `bodyBand must be one of: ${BODY_BANDS.join(', ')}`,
           code: 'VALIDATION_ERROR',
         });
       }
@@ -136,7 +189,12 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         slot,
         productUrl,
         garmentImageUrl,
-        modelImageUrl: `/api/tryon/references/${gender}/${bodyBand}/preview`,
+        modelImageUrl:
+          getBodyReference({
+            gender,
+            bodyBand,
+            referenceBaseUrl: env.tryon.referenceBaseUrl,
+          })?.modelImageUrl || `/api/tryon/references/${gender}/${bodyBand}/preview`,
         cacheKey,
       });
 
