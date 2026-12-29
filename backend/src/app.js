@@ -89,7 +89,7 @@ export function createApp({
     res.json({
       service: 'fitcheck-3d-backend',
       version: '1.0.0',
-      roadmapDay: 25,
+      roadmapDay: 30,
       storageMode: activeStore.mode,
       status: 'ok',
       docs: '/api/v1',
@@ -149,10 +149,10 @@ export function createApp({
   app.get('/api/v1', (_req, res) => {
     res.json({
       version: 'v1',
-      status: 'week-5-beta-freeze-ready',
+      status: 'v1-launch-ready',
       contractDoc: 'docs/API_CONTRACT_V1.md',
       endpoints: {
-        health: ['GET /api/health'],
+        health: ['GET /api/health', 'GET /api/health/ready'],
         auth: ['POST /api/auth/register', 'POST /api/auth/login', 'GET /api/auth/me'],
         profiles: [
           'GET /api/profiles',
@@ -196,6 +196,7 @@ export function createApp({
         partner: [
           'GET /api/partner/overview',
           'GET /api/partner/clicks',
+          'GET /api/partner/metrics',
         ],
       },
       planned: [],

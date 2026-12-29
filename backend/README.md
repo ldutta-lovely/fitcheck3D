@@ -1,6 +1,6 @@
 # FitCheck 3D — Backend API (Node/Express + Postgres)
 
-Weeks 1–5 (Days 1–25) implementation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
+Complete 30-Day (Weeks 1–6, Days 1–30) `v1.0` launch-ready implementation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
 
 ## Setup
 
@@ -26,13 +26,16 @@ npm run dev
 - `npm start` — Start the Express server in production mode.
 - `npm run migrate` — Apply pending SQL migrations in `migrations/`.
 - `npm run seed` — Idempotently seed 7 brand size charts and 120 Women & Men catalog products.
+- `npm run backup` — Create gzipped PostgreSQL JSON backup + SHA-256 manifest and prune old archives.
+- `npm run preflight` — Validate production env secrets, CORS lock-down, affiliate IDs, VTON, and Sentry readiness.
+- `npm run verify:launch` — Run end-to-end launch verification across health, attribution, clicks, and try-on assets.
 - `npm test` — Run all backend unit and API integration tests (`node --test`).
 
-## Locked Endpoints (Weeks 1–5)
+## Locked Endpoints (Weeks 1–6 / v1.0)
 
-See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schemas, auth headers, CORS rules, and error envelopes:
+See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) and [../docs/DEPLOYMENT.md](../docs/DEPLOYMENT.md) for full JSON schemas, CDN headers, deployment config, and error envelopes:
 
-- `GET /`, `GET /api/health`, `GET /api/v1`
+- `GET /`, `GET /api/health`, `GET /api/health/ready`, `GET /api/v1`
 - `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
 - `GET/POST /api/profiles`, `GET/PUT/DELETE /api/profiles/:id`
 - `GET/POST /api/looks`, `GET/PUT/DELETE /api/looks/:id`
@@ -44,4 +47,4 @@ See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schem
 - `POST /api/tryon` *(async jobs, TTL cache `X-Cache: HIT|MISS`, daily user/anon & spend quotas, 30 rpm limit)*, `GET /api/tryon/:id`, `GET /api/tryon/assets/:key`
 - `GET /api/legal`, `GET /api/legal/:slug`, `GET /legal/:slug` *(Privacy, Terms, Affiliate Disclosure in JSON & sanitized HTML)*
 - `GET /api/affiliate/networks`, `POST /api/affiliate/verify`, `POST /api/affiliate/rewrite`, `POST /api/clicks`, `GET /api/stats`
-- `GET /api/partner/overview`, `GET /api/partner/clicks` *(Role/Key protected analytics, CVR projections & CSV export)*
+- `GET /api/partner/overview`, `GET /api/partner/clicks`, `GET /api/partner/metrics` *(Role/Key protected analytics, CVR projections, CSV export & latency telemetry)*

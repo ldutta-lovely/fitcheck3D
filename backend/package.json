@@ -11,6 +11,7 @@
     "seed": "node src/db/seed.js",
     "backup": "node src/db/backup.js",
     "preflight": "node src/services/preflight.js",
+    "verify:launch": "node src/services/launchVerify.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

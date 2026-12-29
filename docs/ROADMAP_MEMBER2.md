@@ -39,8 +39,8 @@
 - [x] **Day 25 — Team Sync #5 (Beta Freeze):** Locked Week 5 beta endpoints in `/api/v1` (`roadmapDay: 25`), `docs/API_CONTRACT_V1.md`, and `backend/README.md`, and verified end-to-end beta freeze integration QA (`backend/tests/day25_beta_freeze.test.js`).
 
 ## Week 6 (Days 26–30) — Deployment, Monitoring & Launch
-- [ ] **Day 26 — Bug-Bash Fixes:** Fix backend, metadata-parser, and try-on edge cases reported during beta testing.
-- [ ] **Day 27 — Monitoring & Backups:** Add Sentry error tracking, uptime checks, API latency alerts, and automated DB backups.
-- [ ] **Day 28 — CDN & Asset Headers:** Configure CDN caching for generated try-on images and catalog thumbnails.
-- [ ] **Day 29 — Production Deployment:** Deploy backend API to production (Railway/Render/Fly/Supabase), configure custom domain & SSL.
-- [ ] **Day 30 — Launch Day Verification:** Monitor live logs, confirm affiliate tag attribution on real test clicks, and plan v1.1.
+- [x] **Day 26 — Bug-Bash Fixes:** Resolved beta edge cases across `slugClassifier` Indian ethnicwear, `parse-url` USD currency nulling & unsafe redirect handling, `sizeEngine` relaxed/oversized step-down alternates, `tryon` BMI validation & bounded in-flight tracking, and constant-time login timing (`backend/tests/day26_bugbash.test.js`).
+- [x] **Day 27 — Monitoring & Backups:** Built Sentry error reporting, `X-Response-Time` latency percentiles & threshold alerts (`backend/src/services/monitoring.js`), `/api/health/ready`, `/api/partner/metrics`, and compressed SHA-256 DB backup + retention pruning (`backend/src/db/backup.js`, `npm run backup`).
+- [x] **Day 28 — CDN & Asset Headers:** Extracted `sendCachedAsset` & `buildCdnAssetUrl` (`backend/src/utils/cdnHeaders.js`) adding immutable cache directives, `ETag`/`304`, and `Cross-Origin-Resource-Policy: cross-origin` across `/api/tryon/assets/:key`, `/api/image-proxy`, `/references/:gender/:band/preview`, `/api/catalog`, and `/api/size-charts`.
+- [x] **Day 29 — Production Deployment:** Added non-root `backend/Dockerfile`, `render.yaml`, `railway.json`, `docs/DEPLOYMENT.md`, `10s` graceful shutdown timers in `server.js`, and `npm run preflight` (`backend/src/services/preflight.js`).
+- [x] **Day 30 — Launch Day Verification:** Added automated `runLaunchVerification` (`npm run verify:launch`, `backend/tests/day30_launch.test.js`), locked `roadmapDay: 30` (`v1-launch-ready`), and scoped v1.1 enhancements (OAuth/magic-link login, live VTON provider webhooks, multi-currency pricing, scheduled automated backup cron).

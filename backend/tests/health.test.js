@@ -22,7 +22,7 @@ test('GET / returns service metadata', async () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.service, 'fitcheck-3d-backend');
-    assert.equal(body.roadmapDay, 25);
+    assert.equal(body.roadmapDay, 30);
     assert.equal(body.status, 'ok');
   });
 });
@@ -69,10 +69,12 @@ test('GET /api/v1 returns locked endpoints index and unknown routes return 404 J
     assert.equal(v1Res.headers.get('access-control-allow-origin'), 'http://localhost:5173');
     const v1Body = await v1Res.json();
     assert.equal(v1Body.version, 'v1');
+    assert.equal(v1Body.status, 'v1-launch-ready');
     assert.ok(Array.isArray(v1Body.endpoints.auth));
     assert.ok(Array.isArray(v1Body.endpoints.tryon));
     assert.ok(Array.isArray(v1Body.endpoints.legal));
     assert.ok(Array.isArray(v1Body.endpoints.partner));
+    assert.ok(v1Body.endpoints.partner.includes('GET /api/partner/metrics'));
     assert.ok(Array.isArray(v1Body.planned));
 
     const notFoundRes = await fetch(`${baseUrl}/api/does-not-exist`);

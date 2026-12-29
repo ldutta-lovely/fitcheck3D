@@ -189,4 +189,14 @@ Endpoints:
 - `GET /api/affiliate/networks` — Audits `AMAZON_TAG`, `CUELINKS_PID`, `ADMITAD_CODE`, `MEESHO_CREATOR_ID`, and `EARNKARO_ID` readiness with masked IDs (`placeholder` vs `ready` vs `invalid`), attribution verification, and compliance checklist.
 - `POST /api/affiliate/verify` — Validates standard-port retailer URLs, runs `rewriteAffiliateUrl`, and verifies attribution query/path integrity (`400 VALIDATION_ERROR` on SSRF/port/param errors).
 - `GET /api/partner/overview?days=30&conversionRate=4&approvalRate=85&platform=` *(Requires Bearer JWT with role `partner`|`admin` or constant-time `X-Partner-Key`)* — Returns live DB click aggregates, conservative/selected/optimistic payout projections, daily UTC series, top items, size-breakdown metrics, try-on funnel metrics, and masked network readiness.
-- `GET /api/partner/clicks?days=30&platform=&limit=50&offset=0&format=json|csv` *(Partner/Admin auth required)* — Returns paginated click logs or formula-injection-sanitized CSV exports (`Content-Type: text/csv; charset=utf-8`, `X-Content-Type-Options: nosniff`).
+- `GET /api/partner/clicks?days=30&platform=&limit=50&offset=0&format=json|csv` *(Partner/Admin auth required)* — Returns paginated click logs or formula-injection-sanitized CSV exports (`Content-Type: text/csv; charset=utf-8`, `X-Content-Type-Options: nosniff`, `X-Total-Count`).
+
+---
+
+## 12. Monitoring, Readiness & CDN Caching (Week 6 — Days 26–30)
+- `GET /api/health` — Includes monitoring summary (`sentryConfigured`, `alertLatencyThresholdMs`, `p95LatencyMs`, `errors5xx`) and masks raw DB error details in `production`.
+- `GET /api/health/ready` — Readiness probe returning `200 { ready: true }` when store/DB is healthy or `503 { ready: false }` when disconnected.
+- `GET /api/partner/metrics` *(Partner/Admin auth required)* — Returns live latency percentiles (`p50`, `p95`, `max`), 4xx/5xx/slow-request counts, Sentry/webhook readiness, and recent sanitized alerts (`Cache-Control: no-store`).
+- **CDN Headers (`sendCachedAsset`):**
+  - `/api/tryon/assets/:key` sets `Cache-Control: public, max-age=604800, stale-while-revalidate=2592000, immutable`, `ETag` (`304` on `If-None-Match`), and `Cross-Origin-Resource-Policy: cross-origin`.
+  - `/api/image-proxy` & `/api/tryon/references/:gender/:band/preview` set `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`, `ETag`, and `CORP: cross-origin`.
