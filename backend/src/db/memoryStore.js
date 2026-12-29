@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { BRAND_SIZE_CHARTS } from '../../data/brandSizeCharts.js';
 import { SEED_CATALOG_ITEMS } from '../../data/catalogSeed.js';
+import { buildConversionProjections } from '../utils/partnerProjections.js';
 
 function clone(obj) {
   return obj === null || obj === undefined ? obj : structuredClone(obj);
@@ -252,6 +253,161 @@ export function createMemoryStore() {
         projected10kClicksInr,
         byPlatform: Array.from(byPlatformMap.values()).sort((a, b) => b.clicks - a.clicks),
         recentClicks: filtered.slice(0, limit).map(clone),
+      };
+    },
+
+    async getPartnerAnalytics({
+      days = 30,
+      platform = null,
+      conversionRatePct = 4,
+      approvalRatePct = 85,
+    } = {}) {
+      const cutoffMs = Date.now() - days * 86400000;
+      const filtered = clicks.filter((c) => {
+        if (new Date(c.createdAt).getTime() < cutoffMs) return false;
+        if (platform && c.platform !== platform) return false;
+        return true;
+      });
+
+      let totalGrossInr = 0;
+      let estTotalCommissionInr = 0;
+      const uniqueIps = new Set();
+      const byPlatformMap = new Map();
+      const dailyMap = new Map();
+      const itemMap = new Map();
+      const sizeMap = new Map();
+      const cvr = conversionRatePct / 100;
+      const appr = approvalRatePct / 100;
+
+      for (const c of filtered) {
+        totalGrossInr += c.priceInr;
+        estTotalCommissionInr += c.estCommissionInr;
+        if (c.ipHash) uniqueIps.add(c.ipHash);
+
+        const pPrev = byPlatformMap.get(c.platform) || {
+          platform: c.platform,
+          clicks: 0,
+          grossInr: 0,
+          estCommissionInr: 0,
+        };
+        pPrev.clicks += 1;
+        pPrev.grossInr += c.priceInr;
+        pPrev.estCommissionInr = Math.round((pPrev.estCommissionInr + c.estCommissionInr) * 100) / 100;
+        byPlatformMap.set(c.platform, pPrev);
+
+        const dateStr = String(c.createdAt).slice(0, 10);
+        const dPrev = dailyMap.get(dateStr) || {
+          date: dateStr,
+          clicks: 0,
+          grossInr: 0,
+          estCommissionInr: 0,
+          projectedNetPayoutInr: 0,
+        };
+        dPrev.clicks += 1;
+        dPrev.grossInr += c.priceInr;
+        dPrev.estCommissionInr = Math.round((dPrev.estCommissionInr + c.estCommissionInr) * 100) / 100;
+        dPrev.projectedNetPayoutInr = Math.round(dPrev.estCommissionInr * cvr * appr * 100) / 100;
+        dailyMap.set(dateStr, dPrev);
+
+        const itemKey = `${c.itemRef || ''}::${c.title}::${c.platform}`;
+        const iPrev = itemMap.get(itemKey) || {
+          itemRef: c.itemRef ?? null,
+          title: c.title,
+          platform: c.platform,
+          clicks: 0,
+          grossInr: 0,
+          estCommissionInr: 0,
+        };
+        iPrev.clicks += 1;
+        iPrev.grossInr += c.priceInr;
+        iPrev.estCommissionInr = Math.round((iPrev.estCommissionInr + c.estCommissionInr) * 100) / 100;
+        itemMap.set(itemKey, iPrev);
+
+        const sizeLabel = c.recommendedSize || 'Unmatched';
+        sizeMap.set(sizeLabel, (sizeMap.get(sizeLabel) || 0) + 1);
+      }
+
+      const tryonList = Array.from(tryonJobs.values()).filter(
+        (j) => new Date(j.createdAt).getTime() >= cutoffMs
+      );
+      const tryonSummary = {
+        totalJobs: tryonList.length,
+        completedJobs: tryonList.filter((j) => j.status === 'completed').length,
+        cachedHits: tryonList.filter((j) => Boolean(j.cached)).length,
+        totalSpendInr: Math.round(
+          tryonList.reduce((sum, j) => sum + Number(j.costInr || 0), 0) * 100
+        ) / 100,
+      };
+
+      const totalClicks = filtered.length;
+      const projections = buildConversionProjections({
+        totalClicks,
+        totalGrossInr,
+        estTotalCommissionInr,
+        conversionRatePct,
+        approvalRatePct,
+      });
+
+      return {
+        windowDays: days,
+        platformFilter: platform,
+        summary: {
+          totalClicks,
+          uniqueVisitors: uniqueIps.size,
+          totalGrossInr,
+          estTotalCommissionInr: Math.round(estTotalCommissionInr * 100) / 100,
+        },
+        projections,
+        byPlatform: Array.from(byPlatformMap.values())
+          .sort((a, b) => b.clicks - a.clicks)
+          .map((row) => ({
+            ...row,
+            projectedNetPayoutInr: Math.round(row.estCommissionInr * cvr * appr * 100) / 100,
+          })),
+        dailySeries: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+        topItems: Array.from(itemMap.values())
+          .sort((a, b) => b.clicks - a.clicks || b.grossInr - a.grossInr)
+          .slice(0, 10)
+          .map((item) => ({
+            itemRef: item.itemRef,
+            title: item.title,
+            platform: item.platform,
+            clicks: item.clicks,
+            avgPriceInr: Math.round((item.grossInr / item.clicks) * 100) / 100,
+            projectedNetPayoutInr: Math.round(item.estCommissionInr * cvr * appr * 100) / 100,
+          })),
+        byRecommendedSize: Array.from(sizeMap.entries())
+          .map(([recommendedSize, count]) => ({ recommendedSize, clicks: count }))
+          .sort((a, b) => b.clicks - a.clicks),
+        tryonSummary,
+      };
+    },
+
+    async listPartnerClicks({ days = 30, platform = null, limit = 50, offset = 0 } = {}) {
+      const cutoffMs = Date.now() - days * 86400000;
+      const filtered = clicks.filter((c) => {
+        if (new Date(c.createdAt).getTime() < cutoffMs) return false;
+        if (platform && c.platform !== platform) return false;
+        return true;
+      });
+      return {
+        total: filtered.length,
+        limit,
+        offset,
+        clicks: filtered.slice(offset, offset + limit).map((c) => ({
+          id: c.id,
+          createdAt: c.createdAt,
+          platform: c.platform,
+          title: c.title,
+          itemRef: c.itemRef,
+          recommendedSize: c.recommendedSize,
+          priceInr: c.priceInr,
+          commissionRate: c.commissionRate,
+          estCommissionInr: c.estCommissionInr,
+          subId: c.subId,
+          referrer: c.referrer,
+          targetUrl: c.targetUrl,
+        })),
       };
     },
 

@@ -1,3 +1,5 @@
+import { buildConversionProjections } from '../utils/partnerProjections.js';
+
 function mapUserRow(row) {
   if (!row) return null;
   return {
@@ -517,6 +519,201 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
           estCommissionInr: Number(r.est_commission_inr),
         })),
         recentClicks: recentRes.rows.map(mapClickRow),
+      };
+    },
+
+    async getPartnerAnalytics({
+      days = 30,
+      platform = null,
+      conversionRatePct = 4,
+      approvalRatePct = 85,
+    } = {}) {
+      const params = [days];
+      let where = `created_at >= NOW() - ($1::int * INTERVAL '1 day')`;
+      if (platform) {
+        params.push(platform);
+        where += ` AND platform = $2`;
+      }
+      const cvr = conversionRatePct / 100;
+      const appr = approvalRatePct / 100;
+
+      const [aggRes, platformRes, dailyRes, topItemsRes, sizeRes, tryonRes] = await Promise.all([
+        pool.query(
+          `SELECT
+            COUNT(*)::int AS total_clicks,
+            COUNT(DISTINCT ip_hash)::int AS unique_visitors,
+            COALESCE(SUM(price_inr), 0)::bigint AS total_gross_inr,
+            COALESCE(SUM(est_commission_inr), 0)::numeric(12, 2) AS est_total_commission_inr
+           FROM affiliate_clicks
+           WHERE ${where}`,
+          params
+        ),
+        pool.query(
+          `SELECT
+            platform,
+            COUNT(*)::int AS clicks,
+            COALESCE(SUM(price_inr), 0)::bigint AS gross_inr,
+            COALESCE(SUM(est_commission_inr), 0)::numeric(12, 2) AS est_commission_inr
+           FROM affiliate_clicks
+           WHERE ${where}
+           GROUP BY platform
+           ORDER BY clicks DESC`,
+          params
+        ),
+        pool.query(
+          `SELECT
+            (created_at AT TIME ZONE 'UTC')::date::text AS day,
+            COUNT(*)::int AS clicks,
+            COALESCE(SUM(price_inr), 0)::bigint AS gross_inr,
+            COALESCE(SUM(est_commission_inr), 0)::numeric(12, 2) AS est_commission_inr
+           FROM affiliate_clicks
+           WHERE ${where}
+           GROUP BY day
+           ORDER BY day ASC`,
+          params
+        ),
+        pool.query(
+          `SELECT
+            item_ref,
+            title,
+            platform,
+            COUNT(*)::int AS clicks,
+            COALESCE(SUM(price_inr), 0)::bigint AS gross_inr,
+            COALESCE(SUM(est_commission_inr), 0)::numeric(12, 2) AS est_commission_inr
+           FROM affiliate_clicks
+           WHERE ${where}
+           GROUP BY item_ref, title, platform
+           ORDER BY clicks DESC, gross_inr DESC
+           LIMIT 10`,
+          params
+        ),
+        pool.query(
+          `SELECT
+            COALESCE(recommended_size, 'Unmatched') AS recommended_size,
+            COUNT(*)::int AS clicks
+           FROM affiliate_clicks
+           WHERE ${where}
+           GROUP BY COALESCE(recommended_size, 'Unmatched')
+           ORDER BY clicks DESC`,
+          params
+        ),
+        pool.query(
+          `SELECT
+            COUNT(*)::int AS total_jobs,
+            COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_jobs,
+            COUNT(*) FILTER (WHERE cached = TRUE)::int AS cached_hits,
+            COALESCE(SUM(cost_inr), 0)::numeric(12, 2) AS total_spend_inr
+           FROM tryon_jobs
+           WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')`,
+          [days]
+        ),
+      ]);
+
+      const agg = aggRes.rows[0];
+      const totalClicks = Number(agg?.total_clicks || 0);
+      const totalGrossInr = Number(agg?.total_gross_inr || 0);
+      const estTotalCommissionInr = Number(agg?.est_total_commission_inr || 0);
+      const projections = buildConversionProjections({
+        totalClicks,
+        totalGrossInr,
+        estTotalCommissionInr,
+        conversionRatePct,
+        approvalRatePct,
+      });
+
+      const tr = tryonRes.rows[0];
+      return {
+        windowDays: days,
+        platformFilter: platform,
+        summary: {
+          totalClicks,
+          uniqueVisitors: Number(agg?.unique_visitors || 0),
+          totalGrossInr,
+          estTotalCommissionInr,
+        },
+        projections,
+        byPlatform: platformRes.rows.map((r) => {
+          const estComm = Number(r.est_commission_inr);
+          return {
+            platform: r.platform,
+            clicks: Number(r.clicks),
+            grossInr: Number(r.gross_inr),
+            estCommissionInr: estComm,
+            projectedNetPayoutInr: Math.round(estComm * cvr * appr * 100) / 100,
+          };
+        }),
+        dailySeries: dailyRes.rows.map((r) => {
+          const estComm = Number(r.est_commission_inr);
+          return {
+            date: r.day,
+            clicks: Number(r.clicks),
+            grossInr: Number(r.gross_inr),
+            estCommissionInr: estComm,
+            projectedNetPayoutInr: Math.round(estComm * cvr * appr * 100) / 100,
+          };
+        }),
+        topItems: topItemsRes.rows.map((r) => {
+          const cnt = Number(r.clicks);
+          const estComm = Number(r.est_commission_inr);
+          return {
+            itemRef: r.item_ref ?? null,
+            title: r.title,
+            platform: r.platform,
+            clicks: cnt,
+            avgPriceInr: cnt > 0 ? Math.round((Number(r.gross_inr) / cnt) * 100) / 100 : 0,
+            projectedNetPayoutInr: Math.round(estComm * cvr * appr * 100) / 100,
+          };
+        }),
+        byRecommendedSize: sizeRes.rows.map((r) => ({
+          recommendedSize: r.recommended_size,
+          clicks: Number(r.clicks),
+        })),
+        tryonSummary: {
+          totalJobs: Number(tr?.total_jobs || 0),
+          completedJobs: Number(tr?.completed_jobs || 0),
+          cachedHits: Number(tr?.cached_hits || 0),
+          totalSpendInr: Number(tr?.total_spend_inr || 0),
+        },
+      };
+    },
+
+    async listPartnerClicks({ days = 30, platform = null, limit = 50, offset = 0 } = {}) {
+      const params = [days];
+      let where = `created_at >= NOW() - ($1::int * INTERVAL '1 day')`;
+      if (platform) {
+        params.push(platform);
+        where += ` AND platform = $2`;
+      }
+      const [countRes, rowsRes] = await Promise.all([
+        pool.query(`SELECT COUNT(*)::int AS total FROM affiliate_clicks WHERE ${where}`, params),
+        pool.query(
+          `SELECT id, created_at, platform, title, item_ref, recommended_size,
+                  price_inr, commission_rate, est_commission_inr, sub_id, referrer, target_url
+           FROM affiliate_clicks
+           WHERE ${where}
+           ORDER BY created_at DESC
+           LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+          [...params, limit, offset]
+        ),
+      ]);
+      return {
+        total: Number(countRes.rows[0]?.total || 0),
+        limit,
+        offset,
+        clicks: rowsRes.rows.map((r) => ({
+          id: r.id,
+          createdAt: r.created_at,
+          platform: r.platform,
+          title: r.title,
+          itemRef: r.item_ref ?? null,
+          recommendedSize: r.recommended_size ?? null,
+          priceInr: Number(r.price_inr),
+          commissionRate: Number(r.commission_rate),
+          estCommissionInr: Number(r.est_commission_inr),
+          subId: r.sub_id,
+          referrer: r.referrer ?? null,
+          targetUrl: r.target_url,
+        })),
       };
     },
 

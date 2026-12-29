@@ -13,6 +13,7 @@ import { createImageProxyRouter } from './routes/imageProxy.js';
 import { createLegalRouter } from './routes/legal.js';
 import { createLooksRouter } from './routes/looks.js';
 import { createParseUrlRouter } from './routes/parseUrl.js';
+import { createPartnerRouter } from './routes/partner.js';
 import { createProfilesRouter } from './routes/profiles.js';
 import { createSizeChartsRouter } from './routes/sizeCharts.js';
 import { createTryonRouter } from './routes/tryon.js';
@@ -30,7 +31,9 @@ export function createApp({
   skipDnsCheck,
 } = {}) {
   const activeStore = store || createStore({ env });
-  const { requireAuth, optionalAuth } = createAuthMiddleware(env.authSecret);
+  const { requireAuth, optionalAuth, requirePartner } = createAuthMiddleware(env.authSecret, {
+    partnerConsoleKey: env.partnerConsoleKey,
+  });
   const useRateLimit = enableRateLimit ?? env.nodeEnv !== 'test';
   const authLimiter = createRateLimiter({ windowMs: 60_000, max: 30, enabled: useRateLimit });
   const clickLimiter = createRateLimiter({ windowMs: 60_000, max: 120, enabled: useRateLimit });
@@ -53,7 +56,7 @@ export function createApp({
         return callback(null, false);
       },
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Partner-Key'],
       credentials: !hasWildcardOrigin,
     })
   );
@@ -156,6 +159,7 @@ export function createApp({
   app.use('/api/legal', createLegalRouter({ env, defaultFormat: 'json' }));
   app.use('/legal', createLegalRouter({ env, defaultFormat: 'html' }));
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
+  app.use('/api/partner', clickLimiter, createPartnerRouter({ store: activeStore, env, requirePartner }));
   app.use(
     '/api/parse-url',
     parseLimiter,
