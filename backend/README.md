@@ -1,6 +1,6 @@
 # FitCheck 3D — Backend API (Node/Express + Postgres)
 
-Week 1 (Days 1–5) implementation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
+Weeks 1–4 (Days 1–20) implementation for the Member 2 (Backend, Data & Affiliate Ops) roadmap.
 
 ## Setup
 
@@ -28,7 +28,7 @@ npm run dev
 - `npm run seed` — Idempotently seed 7 brand size charts and 120 Women & Men catalog products.
 - `npm test` — Run all backend unit and API integration tests (`node --test`).
 
-## Locked Endpoints (Weeks 1–3)
+## Locked Endpoints (Weeks 1–4)
 
 See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schemas, auth headers, CORS rules, and error envelopes:
 
@@ -40,4 +40,6 @@ See [../docs/API_CONTRACT_V1.md](../docs/API_CONTRACT_V1.md) for full JSON schem
 - `GET /api/size-charts`, `POST /api/size-charts/match`
 - `POST /api/parse-url` *(OpenGraph + JSON-LD + slug fallback + TTL cache + 15 rpm limit)*
 - `GET /api/image-proxy` *(SSRF-hardened raster thumbnail proxy with MIME + magic-bytes checks)*
+- `GET /api/tryon/providers`, `GET /api/tryon/references`, `GET /api/tryon/references/:gender/:band/preview`, `GET /api/tryon/quota`
+- `POST /api/tryon` *(async jobs, TTL cache `X-Cache: HIT|MISS`, daily user/anon & spend quotas, 30 rpm limit)*, `GET /api/tryon/:id`, `GET /api/tryon/assets/:key`
 - `POST /api/affiliate/rewrite`, `POST /api/clicks`, `GET /api/stats`

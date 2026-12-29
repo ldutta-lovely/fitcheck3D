@@ -25,11 +25,11 @@
 - [x] **Day 15 — Team Sync #3 (Integration QA):** Added full E2E integration test (`backend/tests/day15_e2e.test.js`) covering Auth, Profiles, Catalog, Brand Sizing, Parse URL, Image Proxy, Affiliate Rewrite, Saved Looks, Clicks, and Stats, and documented Week 3 endpoints in `docs/API_CONTRACT_V1.md`.
 
 ## Week 4 (Days 16–20) — AI Virtual Try-On Pipeline
-- [ ] **Day 16 — Try-On API Evaluation:** Set up Virtual Try-On provider (FASHN / IDM-VTON / Replicate / fal.ai), API keys, and per-request cost caps.
-- [ ] **Day 17 — Async Try-On Job Endpoint:** Build `POST /api/tryon` + `GET /api/tryon/:id` polling and upload generated try-on images to object storage.
-- [ ] **Day 18 — Base Body Reference Library:** Prepare clean neutral studio body reference images per gender & build band (slender, balanced, curvy, plus).
-- [ ] **Day 19 — Result Caching & Quotas:** Cache try-on outputs by `(bodyBand, productUrl)` and enforce daily user quotas to control GPU/API spend.
-- [ ] **Day 20 — Team Sync #4 (Load & Latency QA):** Test AI Try-On end-to-end latency, error recovery, and caching with Member 1.
+- [x] **Day 16 — Try-On API Evaluation:** Configured multi-provider Virtual Try-On adapters (`mock`, `fashn`, `fal`, `idm_vton`, `replicate`) in `backend/src/services/tryonProvider.js`, env validation in `backend/src/config/env.js`, per-run cost caps (`costPerRunInr <= maxCostInr`), and `GET /api/tryon/providers`.
+- [x] **Day 17 — Async Try-On Job Endpoint:** Built migration `003_tryon_jobs_and_cache.sql`, `backend/src/services/storageService.js`, `POST /api/tryon` (`202 Accepted`), `GET /api/tryon/:id` polling, and `GET /api/tryon/assets/:key` with standard-port checks and bounded MIME + magic-byte remote output validation.
+- [x] **Day 18 — Base Body Reference Library:** Added 8 studio neutral body references (`female`/`male` × `slender`/`balanced`/`curvy`/`plus`) in `backend/data/bodyReferences.js`, `GET /api/tryon/references`, and hardened `GET /api/tryon/references/:gender/:band/preview`.
+- [x] **Day 19 — Result Caching & Quotas:** Added `(gender, bodyBand, slot, canonicalProductUrl)` try-on result caching (`X-Cache: HIT|MISS`, `refresh` bypass, stale/expired fallback) and atomic daily user/anon request + spend quotas (`GET /api/tryon/quota`, `429 QUOTA_EXCEEDED` + `Retry-After`).
+- [x] **Day 20 — Team Sync #4 (Load & Latency QA):** Added concurrent burst, atomic quota isolation, error-recovery, and `POST`-scoped 30 req/min rate-limiter QA tests (`backend/tests/day20_qa.test.js`), updated `/api/v1`, `docs/API_CONTRACT_V1.md`, and `backend/README.md`.
 
 ## Week 5 (Days 21–25) — Affiliate Approvals & Security
 - [ ] **Day 21 — Compliance & Legal Pages:** Publish Privacy Policy, Terms of Use, and clear Affiliate Disclosure pages required for partner network review.

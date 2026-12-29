@@ -34,6 +34,7 @@ export function createApp({
   const authLimiter = createRateLimiter({ windowMs: 60_000, max: 30, enabled: useRateLimit });
   const clickLimiter = createRateLimiter({ windowMs: 60_000, max: 120, enabled: useRateLimit });
   const parseLimiter = createRateLimiter({ windowMs: 60_000, max: 15, enabled: useRateLimit });
+  const tryonLimiter = createRateLimiter({ windowMs: 60_000, max: 30, enabled: useRateLimit });
   const app = express();
 
   app.disable('x-powered-by');
@@ -58,7 +59,7 @@ export function createApp({
     res.json({
       service: 'fitcheck-3d-backend',
       version: '1.0.0',
-      roadmapDay: 15,
+      roadmapDay: 20,
       storageMode: activeStore.mode,
       status: 'ok',
       docs: '/api/v1',
@@ -89,7 +90,7 @@ export function createApp({
   app.get('/api/v1', (_req, res) => {
     res.json({
       version: 'v1',
-      status: 'week-3-integration-qa-ready',
+      status: 'week-4-tryon-qa-ready',
       contractDoc: 'docs/API_CONTRACT_V1.md',
       endpoints: {
         health: ['GET /api/health'],
@@ -112,15 +113,22 @@ export function createApp({
         sizeCharts: ['GET /api/size-charts', 'POST /api/size-charts/match'],
         parseUrl: ['POST /api/parse-url'],
         media: ['GET /api/image-proxy'],
+        tryon: [
+          'GET /api/tryon/providers',
+          'GET /api/tryon/references',
+          'GET /api/tryon/references/:gender/:band/preview',
+          'GET /api/tryon/quota',
+          'POST /api/tryon',
+          'GET /api/tryon/:id',
+          'GET /api/tryon/assets/:key',
+        ],
         affiliate: [
           'POST /api/affiliate/rewrite',
           'POST /api/clicks',
           'GET /api/stats',
         ],
       },
-      planned: [
-        'POST /api/tryon & GET /api/tryon/:id (Day 17)',
-      ],
+      planned: [],
     });
   });
 
@@ -138,6 +146,7 @@ export function createApp({
       lookupFn,
       skipDnsCheck,
       optionalAuth,
+      postLimiter: tryonLimiter,
     })
   );
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));

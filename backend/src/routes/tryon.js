@@ -38,7 +38,7 @@ export function resolveBodyBand({ bodyBand, bmi }) {
   return 'balanced';
 }
 
-export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsCheck, optionalAuth } = {}) {
+export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsCheck, optionalAuth, postLimiter } = {}) {
   const router = express.Router();
   const storageMode = store?.mode === 'memory' ? 'memory' : 'disk';
   const storage = createTryonStorage({
@@ -119,6 +119,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
   });
 
   const authOpt = optionalAuth || ((_req, _res, next) => next());
+  const applyPostLimiter = postLimiter || ((_req, _res, next) => next());
 
   router.get('/quota', authOpt, async (req, res, next) => {
     try {
@@ -141,7 +142,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
     }
   });
 
-  router.post('/', authOpt, async (req, res, next) => {
+  router.post('/', applyPostLimiter, authOpt, async (req, res, next) => {
     try {
       if (!isPlainObject(req.body)) {
         return res.status(400).json({ error: 'Request body must be a JSON object', code: 'BAD_REQUEST' });

@@ -163,3 +163,19 @@ Endpoints:
   - Validates remote DNS + up to 3 redirect hops against loopback/private/link-local/CGNAT/metadata IPv4 & IPv6 ranges and non-standard ports.
   - Allows only JPEG/PNG/WebP/AVIF/GIF (verified via `Content-Type` AND binary magic bytes; blocks `image/svg+xml` with `415 UNSUPPORTED_MEDIA_TYPE`), max 5 MB (`413 PAYLOAD_TOO_LARGE`).
   - Sets `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, `Cache-Control: public, max-age=86400`.
+
+---
+
+## 10. AI Virtual Try-On Pipeline (Days 16–20)
+- `GET /api/tryon/providers` — Returns `{ provider, configured, ready, estimatedCostInr, maxCostInr, withinCap }` without leaking `TRYON_API_KEY`.
+- `GET /api/tryon/references?gender=&bodyBand=` — Lists the 8 neutral studio base body references (`female`/`male` × `slender`/`balanced`/`curvy`/`plus`) with measurements, BMI bands, `previewUrl`, `cdnUrl`, and `modelImageUrl`.
+- `GET /api/tryon/references/:gender/:band/preview` — Serves deterministic SVG studio silhouettes (`X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, `Cross-Origin-Resource-Policy: cross-origin`).
+- `GET /api/tryon/quota` *(optional Bearer JWT)* — Returns `{ usageKey, limit, used, remaining, spendInr, dailySpendCapInr, usageDate }` with `Cache-Control: no-store`.
+- `POST /api/tryon` *(optional Bearer JWT, 30 req/min IP limit)*
+  - **Body:** `{ gender: 'female'|'male', bodyBand?: 'slender'|'balanced'|'curvy'|'plus', bmi?: number, slot?: 'top'|'bottom'|'dress', productUrl: string, garmentImageUrl?: string, title?: string, style?: string, color?: string, refresh?: boolean }`
+  - **Security:** Enforces standard HTTP/HTTPS ports (`80`/`443`) + SSRF protection on URLs and validates downloaded remote VTON images (allowlist JPEG/PNG/WebP/AVIF, binary magic bytes, max 8 MB).
+  - **Cache HIT (`200 OK`, `X-Cache: HIT`):** Serves warm `(gender, bodyBand, slot, canonicalProductUrl)` renders immediately (`costInr: 0`, `cached: true`) without consuming daily quota unless `refresh: true`.
+  - **Cache MISS (`202 Accepted`, `X-Cache: MISS`):** Atomically deducts daily user/anon quota and queues async background generation returning `{ cached: false, quota, job, pollUrl }`.
+  - **Errors:** `422 VALIDATION_ERROR`, `422 COST_CAP_EXCEEDED`, `429 QUOTA_EXCEEDED` (with `Retry-After` header), `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.
+- `GET /api/tryon/:id` — Polls async try-on job status (`queued` -> `processing` -> `completed` | `failed`).
+- `GET /api/tryon/assets/:key` — Serves generated raster/SVG try-on output safely (`nosniff`, key allowlist blocking path traversal).
