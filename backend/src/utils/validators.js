@@ -82,6 +82,21 @@ export function validateHttpUrl(rawUrl) {
   }
 }
 
+const STANDARD_HTTP_PORTS = new Set(['', '80', '443']);
+
+/**
+ * Validates external HTTP/HTTPS URLs while enforcing standard HTTP/HTTPS ports (80/443).
+ */
+export function validateStandardHttpUrl(rawUrl) {
+  const check = validateHttpUrl(rawUrl);
+  if (!check.ok) return check;
+  const parsed = new URL(check.url);
+  if (!STANDARD_HTTP_PORTS.has(parsed.port)) {
+    return { ok: false, error: 'URL port must be standard HTTP/HTTPS (80 or 443)' };
+  }
+  return check;
+}
+
 export function isShapeValidForGender(shape, gender) {
   const allowed = VALID_SHAPES[gender];
   return Array.isArray(allowed) ? allowed.includes(shape) : false;

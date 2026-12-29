@@ -19,6 +19,9 @@ export function createMemoryStore() {
     ...r,
   }));
   const parsedUrlCache = new Map();
+  const tryonJobs = new Map();
+  const tryonResultCache = new Map();
+  const tryonDailyUsage = new Map();
   const catalogItems = SEED_CATALOG_ITEMS.map((item, i) => ({
     id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
     ...item,
@@ -348,6 +351,124 @@ export function createMemoryStore() {
         parsedUrlCache.delete(oldestKey);
       }
       return clone(entry);
+    },
+
+    // ---- Try-On Jobs, Cache & Quotas (Week 4) ----
+    async createTryonJob(data) {
+      const now = new Date().toISOString();
+      const job = {
+        id: crypto.randomUUID(),
+        userId: data.userId ?? null,
+        provider: data.provider,
+        providerJobId: data.providerJobId ?? null,
+        status: data.status || 'queued',
+        gender: data.gender,
+        bodyBand: data.bodyBand,
+        slot: data.slot,
+        productUrl: data.productUrl,
+        garmentImageUrl: data.garmentImageUrl ?? null,
+        modelImageUrl: data.modelImageUrl ?? null,
+        resultImageUrl: data.resultImageUrl ?? null,
+        storageKey: data.storageKey ?? null,
+        costInr: data.costInr ?? 0,
+        latencyMs: data.latencyMs ?? null,
+        errorMessage: data.errorMessage ?? null,
+        cacheKey: data.cacheKey ?? null,
+        cached: Boolean(data.cached),
+        createdAt: now,
+        updatedAt: now,
+        completedAt: data.completedAt ?? null,
+      };
+      tryonJobs.set(job.id, job);
+      return clone(job);
+    },
+
+    async updateTryonJob(id, patch) {
+      const existing = tryonJobs.get(id);
+      if (!existing) return null;
+      const updated = {
+        ...existing,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      tryonJobs.set(id, updated);
+      return clone(updated);
+    },
+
+    async findTryonJobById(id) {
+      const found = tryonJobs.get(id);
+      return found ? clone(found) : null;
+    },
+
+    async getTryonCache(cacheKey) {
+      const hit = tryonResultCache.get(cacheKey);
+      if (!hit) return null;
+      if (Date.now() >= hit.expiresAtMs) {
+        tryonResultCache.delete(cacheKey);
+        return null;
+      }
+      return clone(hit);
+    },
+
+    async upsertTryonCache({ cacheKey, gender, bodyBand, slot, productUrl, resultImageUrl, storageKey, provider, ttlMs }) {
+      const expiresAtMs = Date.now() + ttlMs;
+      const entry = {
+        cacheKey,
+        gender,
+        bodyBand,
+        slot,
+        productUrl,
+        resultImageUrl,
+        storageKey,
+        provider,
+        expiresAtMs,
+        expiresAt: new Date(expiresAtMs).toISOString(),
+      };
+      tryonResultCache.set(cacheKey, entry);
+      return clone(entry);
+    },
+
+    async getTryonUsage(usageKey) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const k = `${usageKey}::${dateStr}`;
+      const row = tryonDailyUsage.get(k) || { requestCount: 0, spendInr: 0, usageDate: dateStr };
+      return clone(row);
+    },
+
+    async consumeTryonQuota({ usageKey, dailyLimit, costInr = 0, dailySpendCapInr = 500 }) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const k = `${usageKey}::${dateStr}`;
+      const row = tryonDailyUsage.get(k) || { requestCount: 0, spendInr: 0, usageDate: dateStr };
+      if (row.requestCount >= dailyLimit) {
+        return {
+          allowed: false,
+          reason: 'DAILY_QUOTA_EXCEEDED',
+          used: row.requestCount,
+          limit: dailyLimit,
+          remaining: 0,
+        };
+      }
+      if (dailySpendCapInr > 0 && row.spendInr + costInr > dailySpendCapInr) {
+        return {
+          allowed: false,
+          reason: 'DAILY_SPEND_CAP_EXCEEDED',
+          used: row.requestCount,
+          limit: dailyLimit,
+          remaining: Math.max(0, dailyLimit - row.requestCount),
+        };
+      }
+      const next = {
+        requestCount: row.requestCount + 1,
+        spendInr: Math.round((row.spendInr + costInr) * 100) / 100,
+        usageDate: dateStr,
+      };
+      tryonDailyUsage.set(k, next);
+      return {
+        allowed: true,
+        used: next.requestCount,
+        limit: dailyLimit,
+        remaining: Math.max(0, dailyLimit - next.requestCount),
+      };
     },
   };
 }

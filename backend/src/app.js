@@ -129,7 +129,17 @@ export function createApp({
   app.use('/api/looks', createLooksRouter({ store: activeStore, requireAuth }));
   app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
   app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
-  app.use('/api/tryon', createTryonRouter({ store: activeStore, env, fetchImpl }));
+  app.use(
+    '/api/tryon',
+    createTryonRouter({
+      store: activeStore,
+      env,
+      fetchImpl,
+      lookupFn,
+      skipDnsCheck,
+      optionalAuth,
+    })
+  );
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
   app.use(
     '/api/parse-url',

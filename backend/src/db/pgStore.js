@@ -120,6 +120,33 @@ function mapCatalogRow(row) {
   };
 }
 
+function mapTryonJobRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.user_id ?? null,
+    provider: row.provider,
+    providerJobId: row.provider_job_id ?? null,
+    status: row.status,
+    gender: row.gender,
+    bodyBand: row.body_band,
+    slot: row.slot,
+    productUrl: row.product_url,
+    garmentImageUrl: row.garment_image_url ?? null,
+    modelImageUrl: row.model_image_url ?? null,
+    resultImageUrl: row.result_image_url ?? null,
+    storageKey: row.storage_key ?? null,
+    costInr: Number(row.cost_inr || 0),
+    latencyMs: row.latency_ms !== null ? Number(row.latency_ms) : null,
+    errorMessage: row.error_message ?? null,
+    cacheKey: row.cache_key ?? null,
+    cached: Boolean(row.cached),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    completedAt: row.completed_at ?? null,
+  };
+}
+
 /**
  * Parameterized PostgreSQL repository store.
  */
@@ -654,6 +681,209 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
         confidence: row.confidence,
         expiresAt: row.expires_at,
       };
+    },
+
+    async createTryonJob(data) {
+      const res = await pool.query(
+        `INSERT INTO tryon_jobs (
+          user_id, provider, provider_job_id, status, gender, body_band, slot,
+          product_url, garment_image_url, model_image_url, result_image_url, storage_key,
+          cost_inr, latency_ms, error_message, cache_key, cached, completed_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+        RETURNING *`,
+        [
+          data.userId ?? null,
+          data.provider,
+          data.providerJobId ?? null,
+          data.status || 'queued',
+          data.gender,
+          data.bodyBand,
+          data.slot,
+          data.productUrl,
+          data.garmentImageUrl ?? null,
+          data.modelImageUrl ?? null,
+          data.resultImageUrl ?? null,
+          data.storageKey ?? null,
+          data.costInr ?? 0,
+          data.latencyMs ?? null,
+          data.errorMessage ?? null,
+          data.cacheKey ?? null,
+          Boolean(data.cached),
+          data.completedAt ?? null,
+        ]
+      );
+      return mapTryonJobRow(res.rows[0]);
+    },
+
+    async updateTryonJob(id, patch) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const ex = await client.query(`SELECT * FROM tryon_jobs WHERE id = $1 FOR UPDATE`, [id]);
+        if (ex.rowCount === 0) {
+          await client.query('ROLLBACK');
+          return null;
+        }
+        const cur = mapTryonJobRow(ex.rows[0]);
+        const m = { ...cur, ...patch };
+        const res = await client.query(
+          `UPDATE tryon_jobs SET
+            provider_job_id = $2,
+            status = $3,
+            result_image_url = $4,
+            storage_key = $5,
+            cost_inr = $6,
+            latency_ms = $7,
+            error_message = $8,
+            completed_at = $9,
+            updated_at = NOW()
+          WHERE id = $1
+          RETURNING *`,
+          [
+            id,
+            m.providerJobId ?? null,
+            m.status,
+            m.resultImageUrl ?? null,
+            m.storageKey ?? null,
+            m.costInr ?? 0,
+            m.latencyMs ?? null,
+            m.errorMessage ?? null,
+            m.completedAt ?? null,
+          ]
+        );
+        await client.query('COMMIT');
+        return mapTryonJobRow(res.rows[0]);
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async findTryonJobById(id) {
+      const res = await pool.query(`SELECT * FROM tryon_jobs WHERE id = $1`, [id]);
+      return mapTryonJobRow(res.rows[0]);
+    },
+
+    async getTryonCache(cacheKey) {
+      const res = await pool.query(
+        `SELECT * FROM tryon_result_cache WHERE cache_key = $1 AND expires_at > NOW()`,
+        [cacheKey]
+      );
+      const r = res.rows[0];
+      if (!r) return null;
+      return {
+        cacheKey: r.cache_key,
+        gender: r.gender,
+        bodyBand: r.body_band,
+        slot: r.slot,
+        productUrl: r.product_url,
+        resultImageUrl: r.result_image_url,
+        storageKey: r.storage_key,
+        provider: r.provider,
+        expiresAt: r.expires_at,
+      };
+    },
+
+    async upsertTryonCache({ cacheKey, gender, bodyBand, slot, productUrl, resultImageUrl, storageKey, provider, ttlMs }) {
+      const expiresAt = new Date(Date.now() + ttlMs);
+      const res = await pool.query(
+        `INSERT INTO tryon_result_cache (
+          cache_key, gender, body_band, slot, product_url, result_image_url, storage_key, provider, expires_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT (cache_key) DO UPDATE SET
+          result_image_url = EXCLUDED.result_image_url,
+          storage_key = EXCLUDED.storage_key,
+          provider = EXCLUDED.provider,
+          expires_at = EXCLUDED.expires_at,
+          updated_at = NOW()
+        RETURNING *`,
+        [cacheKey, gender, bodyBand, slot, productUrl, resultImageUrl, storageKey, provider, expiresAt]
+      );
+      const r = res.rows[0];
+      return {
+        cacheKey: r.cache_key,
+        gender: r.gender,
+        bodyBand: r.body_band,
+        slot: r.slot,
+        productUrl: r.product_url,
+        resultImageUrl: r.result_image_url,
+        storageKey: r.storage_key,
+        provider: r.provider,
+        expiresAt: r.expires_at,
+      };
+    },
+
+    async getTryonUsage(usageKey) {
+      const res = await pool.query(
+        `SELECT request_count, spend_inr, usage_date::text
+         FROM tryon_daily_usage
+         WHERE usage_key = $1 AND usage_date = CURRENT_DATE`,
+        [usageKey]
+      );
+      const r = res.rows[0];
+      return {
+        requestCount: Number(r?.request_count || 0),
+        spendInr: Number(r?.spend_inr || 0),
+        usageDate: r?.usage_date || new Date().toISOString().slice(0, 10),
+      };
+    },
+
+    async consumeTryonQuota({ usageKey, dailyLimit, costInr = 0, dailySpendCapInr = 500 }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO tryon_daily_usage (usage_key, usage_date, request_count, spend_inr)
+           VALUES ($1, CURRENT_DATE, 0, 0)
+           ON CONFLICT (usage_key, usage_date) DO NOTHING`,
+          [usageKey]
+        );
+        const curRes = await client.query(
+          `SELECT request_count, spend_inr FROM tryon_daily_usage
+           WHERE usage_key = $1 AND usage_date = CURRENT_DATE FOR UPDATE`,
+          [usageKey]
+        );
+        const used = Number(curRes.rows[0].request_count);
+        const spend = Number(curRes.rows[0].spend_inr);
+
+        if (used >= dailyLimit) {
+          await client.query('ROLLBACK');
+          return { allowed: false, reason: 'DAILY_QUOTA_EXCEEDED', used, limit: dailyLimit, remaining: 0 };
+        }
+        if (dailySpendCapInr > 0 && spend + costInr > dailySpendCapInr) {
+          await client.query('ROLLBACK');
+          return {
+            allowed: false,
+            reason: 'DAILY_SPEND_CAP_EXCEEDED',
+            used,
+            limit: dailyLimit,
+            remaining: Math.max(0, dailyLimit - used),
+          };
+        }
+
+        const upd = await client.query(
+          `UPDATE tryon_daily_usage
+           SET request_count = request_count + 1, spend_inr = spend_inr + $2
+           WHERE usage_key = $1 AND usage_date = CURRENT_DATE
+           RETURNING request_count`,
+          [usageKey, costInr]
+        );
+        await client.query('COMMIT');
+        const nextUsed = Number(upd.rows[0].request_count);
+        return {
+          allowed: true,
+          used: nextUsed,
+          limit: dailyLimit,
+          remaining: Math.max(0, dailyLimit - nextUsed),
+        };
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
     },
   };
 }
