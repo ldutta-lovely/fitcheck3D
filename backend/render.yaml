@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: fitcheck3d-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run migrate && npm start
+    healthCheckPath: /api/health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_MODE
+        value: postgres
+      - key: PG_SSL
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AUTH_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PARTNER_CONSOLE_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false

@@ -10,6 +10,7 @@
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seed.js",
     "backup": "node src/db/backup.js",
+    "preflight": "node src/services/preflight.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
