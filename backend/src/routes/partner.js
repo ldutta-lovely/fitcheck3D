@@ -23,9 +23,17 @@ function parseCommonFilters(req) {
 /**
  * Day 23: Partner Console Analytics & Export API (protected by `requirePartner`).
  */
-export function createPartnerRouter({ store, env, requirePartner }) {
+export function createPartnerRouter({ store, env, requirePartner, monitor = null }) {
   const router = express.Router();
   router.use(requirePartner);
+
+  router.get('/metrics', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!monitor) {
+      return res.status(200).json({ status: 'unavailable', requests: { total: 0 } });
+    }
+    return res.status(200).json(monitor.getMetricsSnapshot());
+  });
 
   router.get('/overview', async (req, res, next) => {
     try {

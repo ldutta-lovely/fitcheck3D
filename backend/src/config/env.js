@@ -90,5 +90,12 @@ export function getEnv(source = process.env) {
     legalContactEmail: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(source.LEGAL_CONTACT_EMAIL || '').trim())
       ? String(source.LEGAL_CONTACT_EMAIL).trim()
       : 'compliance@fitcheck3d.app',
+    monitoring: {
+      sentryDsn: (source.SENTRY_DSN || '').trim(),
+      alertLatencyMs: Math.floor(numOpt(source.ALERT_LATENCY_MS, 1500, 50)),
+      alertWebhookUrl: (source.ALERT_WEBHOOK_URL || '').trim(),
+      backupDir: (source.BACKUP_DIR || './backups').trim() || './backups',
+      backupRetentionDays: Math.floor(numOpt(source.BACKUP_RETENTION_DAYS, 14, 1)),
+    },
   };
 }

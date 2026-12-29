@@ -17,6 +17,7 @@ import { createPartnerRouter } from './routes/partner.js';
 import { createProfilesRouter } from './routes/profiles.js';
 import { createSizeChartsRouter } from './routes/sizeCharts.js';
 import { createTryonRouter } from './routes/tryon.js';
+import { createMonitor } from './services/monitoring.js';
 
 /**
  * Builds the Express application with Days 1–5 routes, CORS, security headers, and error handling.
@@ -29,8 +30,10 @@ export function createApp({
   fetchImpl,
   lookupFn,
   skipDnsCheck,
+  monitor: injectedMonitor,
 } = {}) {
   const activeStore = store || createStore({ env });
+  const monitor = injectedMonitor || createMonitor({ env, fetchImpl });
   const { requireAuth, optionalAuth, requirePartner } = createAuthMiddleware(env.authSecret, {
     partnerConsoleKey: env.partnerConsoleKey,
   });
@@ -46,6 +49,7 @@ export function createApp({
     app.set('trust proxy', env.trustProxy);
   }
   app.use(helmet());
+  app.use(monitor.requestMetricsMiddleware);
   const hasWildcardOrigin = env.corsOrigins.includes('*');
   app.use(
     cors({
@@ -104,6 +108,7 @@ export function createApp({
           ? { ...database, error: 'Database connectivity check failed' }
           : database;
 
+      const snap = monitor.getMetricsSnapshot();
       res.status(200).json({
         status: 'ok',
         service: 'fitcheck-3d-backend',
@@ -112,9 +117,32 @@ export function createApp({
         uptimeSeconds: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
         database: safeDatabase,
+        monitoring: {
+          status: snap.status,
+          sentryConfigured: snap.sentryConfigured,
+          alertLatencyThresholdMs: snap.alertLatencyThresholdMs,
+          p95LatencyMs: snap.latencyMs.p95,
+          errors5xx: snap.requests.errors5xx,
+        },
       });
     } catch (err) {
       next(err);
+    }
+  });
+
+  app.get('/api/health/ready', async (_req, res, next) => {
+    try {
+      const database = dbHealthCheck
+        ? await dbHealthCheck()
+        : await activeStore.healthCheck();
+      const ready = Boolean(database?.ok);
+      return res.status(ready ? 200 : 503).json({
+        ready,
+        status: ready ? 'ok' : 'unavailable',
+        storageMode: activeStore.mode,
+      });
+    } catch (err) {
+      return next(err);
     }
   });
 
@@ -194,7 +222,11 @@ export function createApp({
   app.use('/api/legal', createLegalRouter({ env, defaultFormat: 'json' }));
   app.use('/legal', createLegalRouter({ env, defaultFormat: 'html' }));
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
-  app.use('/api/partner', clickLimiter, createPartnerRouter({ store: activeStore, env, requirePartner }));
+  app.use(
+    '/api/partner',
+    clickLimiter,
+    createPartnerRouter({ store: activeStore, env, requirePartner, monitor })
+  );
   app.use(
     '/api/parse-url',
     parseLimiter,
@@ -219,7 +251,7 @@ export function createApp({
     });
   });
 
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     if (err?.type === 'entity.parse.failed') {
       return res.status(400).json({
         error: 'Malformed JSON request body',
@@ -233,6 +265,9 @@ export function createApp({
       });
     }
     const status = err.statusCode || 500;
+    if (status >= 500) {
+      void monitor.reportError(err, { method: req.method, path: req.originalUrl || req.url });
+    }
     return res.status(status).json({
       error: status >= 500 ? 'Internal Server Error' : err.message,
       code: status >= 500 ? 'INTERNAL_ERROR' : err.code || 'REQUEST_ERROR',
