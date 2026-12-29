@@ -42,10 +42,16 @@ export const TRYON_PROVIDERS = {
   },
 };
 
-function renderMockTryonSvg({ gender, bodyBand, slot, style, title, color }) {
-  const safeTitle = String(title || 'Outfit Preview')
+function sanitizeSvgText(value, fallback, maxLen = 40) {
+  return String(value || fallback)
     .replace(/[<>&"']/g, '')
-    .slice(0, 40);
+    .trim()
+    .slice(0, maxLen) || fallback;
+}
+
+function renderMockTryonSvg({ gender, bodyBand, slot, style, title, color }) {
+  const safeTitle = sanitizeSvgText(title, 'Outfit Preview', 40);
+  const safeStyle = sanitizeSvgText(style || slot, slot || 'top', 40);
   const swatch = /^#[0-9a-f]{3,8}$/i.test(String(color || '')) ? color : '#c45531';
   const bandWidth =
     bodyBand === 'slender' ? 54 : bodyBand === 'balanced' ? 66 : bodyBand === 'curvy' ? 78 : 90;
@@ -66,7 +72,7 @@ function renderMockTryonSvg({ gender, bodyBand, slot, style, title, color }) {
   <rect x="${cx + bandWidth * 0.04}" y="270" width="${bandWidth * 0.4}" height="190" rx="12" fill="${slot === 'top' ? '#2c3540' : swatch}" opacity="0.88"/>
   <rect x="24" y="20" width="352" height="44" rx="12" fill="#fdfcfa" stroke="#dfd8cc"/>
   <text x="40" y="46" font-family="sans-serif" font-size="13" font-weight="700" fill="#1a1917">${safeTitle}</text>
-  <text x="200" y="518" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#5b554c">FitCheck AI Preview · ${gender.toUpperCase()} · ${bodyBand.toUpperCase()} · ${style || slot}</text>
+  <text x="200" y="518" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#5b554c">FitCheck AI Preview · ${gender.toUpperCase()} · ${bodyBand.toUpperCase()} · ${safeStyle}</text>
 </svg>`;
 }
 
@@ -92,10 +98,46 @@ export function getTryonProviderStatus(tryonConfig) {
   };
 }
 
+function extractOutputUrl(data) {
+  if (!data || typeof data !== 'object') return null;
+  const fromOutput = Array.isArray(data.output) ? data.output[0] : data.output;
+  if (typeof fromOutput === 'string' && fromOutput.trim()) return fromOutput.trim();
+  if (typeof data.image?.url === 'string' && data.image.url.trim()) return data.image.url.trim();
+  if (Array.isArray(data.images) && typeof data.images[0]?.url === 'string' && data.images[0].url.trim()) {
+    return data.images[0].url.trim();
+  }
+  return null;
+}
+
+function isTerminalFailureStatus(rawStatus) {
+  const s = String(rawStatus || '').toLowerCase();
+  return s === 'failed' || s === 'canceled' || s === 'cancelled' || s === 'error';
+}
+
+function abortableDelay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }));
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }));
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener?.('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
+}
+
 /**
  * Creates a provider adapter capable of running mock simulation locally or calling live VTON APIs.
  */
-export function createTryonProvider({ tryonConfig, fetchImpl = globalThis.fetch } = {}) {
+export function createTryonProvider({
+  tryonConfig,
+  fetchImpl = globalThis.fetch,
+  pollIntervalMs = 250,
+  maxPollAttempts = 12,
+} = {}) {
   const status = getTryonProviderStatus(tryonConfig);
 
   async function submitJob(input) {
@@ -171,12 +213,57 @@ export function createTryonProvider({ tryonConfig, fetchImpl = globalThis.fetch 
         };
       }
       const data = await res.json();
-      const outputUrl =
-        (Array.isArray(data.output) ? data.output[0] : data.output) || data.image?.url || null;
+      const providerJobId = String(data.id || data.request_id || crypto.randomUUID());
+
+      if (isTerminalFailureStatus(data.status)) {
+        return {
+          ok: false,
+          code: 'PROVIDER_FAILED',
+          error: data.error || 'Try-on provider reported job failure',
+        };
+      }
+
+      let outputUrl = extractOutputUrl(data);
+      if (!outputUrl && typeof meta.statusUrl === 'function') {
+        const statusEndpoint = meta.statusUrl(providerJobId);
+        for (let attempt = 0; attempt < maxPollAttempts && !outputUrl; attempt++) {
+          await abortableDelay(pollIntervalMs, controller.signal);
+          const pollRes = await fetchImpl(statusEndpoint, {
+            method: 'GET',
+            signal: controller.signal,
+            headers: { Authorization: authHeader },
+          });
+          if (!pollRes.ok) {
+            return {
+              ok: false,
+              code: 'PROVIDER_HTTP_ERROR',
+              error: `Try-on status polling returned HTTP ${pollRes.status}`,
+            };
+          }
+          const pollData = await pollRes.json();
+          if (isTerminalFailureStatus(pollData.status)) {
+            return {
+              ok: false,
+              code: 'PROVIDER_FAILED',
+              error: pollData.error || 'Try-on provider reported job failure',
+            };
+          }
+          outputUrl = extractOutputUrl(pollData);
+        }
+      }
+
+      if (!outputUrl) {
+        return {
+          ok: false,
+          code: 'PROVIDER_TIMEOUT',
+          error: 'Try-on provider did not return an output image URL before timeout',
+        };
+      }
+
       return {
         ok: true,
-        providerJobId: String(data.id || data.request_id || crypto.randomUUID()),
-        status: outputUrl ? 'completed' : 'processing',
+        providerJobId,
+        status: 'completed',
         costInr: status.estimatedCostInr,
         remoteOutputUrl: outputUrl,
       };

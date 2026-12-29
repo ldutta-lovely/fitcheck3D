@@ -14,6 +14,15 @@ export function getEnv(source = process.env) {
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const trustProxyRaw = (source.TRUST_PROXY || 'false').trim().toLowerCase();
+  const trustProxyNum = Number(trustProxyRaw);
+  const trustProxy =
+    trustProxyRaw === 'true'
+      ? true
+      : Number.isInteger(trustProxyNum) && trustProxyNum > 0
+      ? trustProxyNum
+      : false;
+
   const databaseUrl = (source.DATABASE_URL || '').trim();
   const storageModeRaw = (source.STORAGE_MODE || 'auto').toLowerCase();
   const storageMode = ['postgres', 'memory', 'auto'].includes(storageModeRaw)
@@ -45,6 +54,7 @@ export function getEnv(source = process.env) {
     port,
     nodeEnv,
     corsOrigins,
+    trustProxy,
     databaseUrl,
     pgSsl: String(source.PG_SSL || 'false').toLowerCase() === 'true',
     storageMode,

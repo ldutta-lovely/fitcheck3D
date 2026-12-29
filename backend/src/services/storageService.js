@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-const SAFE_KEY_RE = /^[a-zA-Z0-9_-]{4,80}\.(png|jpg|jpeg|webp|svg)$/;
+const SAFE_KEY_RE = /^[a-zA-Z0-9_-]{4,80}\.(png|jpg|jpeg|webp|avif|svg)$/;
 const MIME_BY_EXT = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   webp: 'image/webp',
+  avif: 'image/avif',
   svg: 'image/svg+xml',
 };
 

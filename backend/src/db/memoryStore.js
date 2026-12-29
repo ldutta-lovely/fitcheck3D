@@ -380,6 +380,10 @@ export function createMemoryStore() {
         completedAt: data.completedAt ?? null,
       };
       tryonJobs.set(job.id, job);
+      if (tryonJobs.size > 1000) {
+        const oldestJobId = tryonJobs.keys().next().value;
+        tryonJobs.delete(oldestJobId);
+      }
       return clone(job);
     },
 
@@ -411,7 +415,8 @@ export function createMemoryStore() {
     },
 
     async upsertTryonCache({ cacheKey, gender, bodyBand, slot, productUrl, resultImageUrl, storageKey, provider, ttlMs }) {
-      const expiresAtMs = Date.now() + ttlMs;
+      const nowMs = Date.now();
+      const expiresAtMs = nowMs + ttlMs;
       const entry = {
         cacheKey,
         gender,
@@ -425,6 +430,15 @@ export function createMemoryStore() {
         expiresAt: new Date(expiresAtMs).toISOString(),
       };
       tryonResultCache.set(cacheKey, entry);
+      if (tryonResultCache.size > 500) {
+        for (const [k, v] of tryonResultCache.entries()) {
+          if (nowMs >= v.expiresAtMs) tryonResultCache.delete(k);
+        }
+        while (tryonResultCache.size > 500) {
+          const oldestCacheKey = tryonResultCache.keys().next().value;
+          tryonResultCache.delete(oldestCacheKey);
+        }
+      }
       return clone(entry);
     },
 
@@ -432,11 +446,24 @@ export function createMemoryStore() {
       const dateStr = new Date().toISOString().slice(0, 10);
       const k = `${usageKey}::${dateStr}`;
       const row = tryonDailyUsage.get(k) || { requestCount: 0, spendInr: 0, usageDate: dateStr };
-      return clone(row);
+      let totalDailySpendInr = 0;
+      for (const entry of tryonDailyUsage.values()) {
+        if (entry.usageDate === dateStr) {
+          totalDailySpendInr += Number(entry.spendInr || 0);
+        }
+      }
+      return {
+        ...clone(row),
+        totalDailySpendInr: Math.round(totalDailySpendInr * 100) / 100,
+      };
     },
 
     async consumeTryonQuota({ usageKey, dailyLimit, costInr = 0, dailySpendCapInr = 500 }) {
       const dateStr = new Date().toISOString().slice(0, 10);
+      for (const [oldKey, oldEntry] of tryonDailyUsage.entries()) {
+        if (oldEntry.usageDate !== dateStr) tryonDailyUsage.delete(oldKey);
+      }
+
       const k = `${usageKey}::${dateStr}`;
       const row = tryonDailyUsage.get(k) || { requestCount: 0, spendInr: 0, usageDate: dateStr };
       if (row.requestCount >= dailyLimit) {
@@ -448,7 +475,14 @@ export function createMemoryStore() {
           remaining: 0,
         };
       }
-      if (dailySpendCapInr > 0 && row.spendInr + costInr > dailySpendCapInr) {
+
+      let totalDailySpend = 0;
+      for (const entry of tryonDailyUsage.values()) {
+        if (entry.usageDate === dateStr) {
+          totalDailySpend += Number(entry.spendInr || 0);
+        }
+      }
+      if (dailySpendCapInr > 0 && costInr > 0 && totalDailySpend + costInr > dailySpendCapInr) {
         return {
           allowed: false,
           reason: 'DAILY_SPEND_CAP_EXCEEDED',
@@ -457,6 +491,7 @@ export function createMemoryStore() {
           remaining: Math.max(0, dailyLimit - row.requestCount),
         };
       }
+
       const next = {
         requestCount: row.requestCount + 1,
         spendInr: Math.round((row.spendInr + costInr) * 100) / 100,
@@ -469,6 +504,16 @@ export function createMemoryStore() {
         limit: dailyLimit,
         remaining: Math.max(0, dailyLimit - next.requestCount),
       };
+    },
+
+    async refundTryonQuota({ usageKey, costInr = 0 }) {
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const k = `${usageKey}::${dateStr}`;
+      const row = tryonDailyUsage.get(k);
+      if (!row) return;
+      row.requestCount = Math.max(0, row.requestCount - 1);
+      row.spendInr = Math.max(0, Math.round((row.spendInr - costInr) * 100) / 100);
+      tryonDailyUsage.set(k, row);
     },
   };
 }

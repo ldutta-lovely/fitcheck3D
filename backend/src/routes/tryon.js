@@ -16,6 +16,23 @@ import { isPlainObject, isUuid, VALID_GENDERS, validateStandardHttpUrl } from '.
 
 const VALID_SLOTS = ['top', 'bottom', 'dress'];
 
+export function buildTryonCacheKey({
+  gender,
+  bodyBand,
+  slot,
+  productUrl,
+  garmentImageUrl = null,
+  color = '#c45531',
+  style = slot,
+}) {
+  return crypto
+    .createHash('sha256')
+    .update(
+      `${gender}::${bodyBand}::${slot}::${productUrl}::${garmentImageUrl || ''}::${color}::${style}`
+    )
+    .digest('hex');
+}
+
 function resolveQuotaContext(req, env) {
   const isAuthed = Boolean(req.user?.id);
   const usageKey = isAuthed
@@ -45,7 +62,12 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
     mode: storageMode,
     baseDir: env.tryon.storageDir,
   });
-  const provider = createTryonProvider({ tryonConfig: env.tryon, fetchImpl });
+  const provider = createTryonProvider({
+    tryonConfig: env.tryon,
+    fetchImpl,
+    pollIntervalMs: env.nodeEnv === 'test' ? 15 : 250,
+  });
+  const inFlightJobs = new Map();
 
   router.get('/providers', (_req, res) => {
     const status = getTryonProviderStatus(env.tryon);
@@ -161,15 +183,16 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         return res.status(422).json({ error: 'dress slot is only supported for female try-on', code: 'VALIDATION_ERROR' });
       }
 
-      if (
-        req.body.bodyBand !== undefined &&
-        req.body.bodyBand !== null &&
-        !BODY_BANDS.includes(req.body.bodyBand)
-      ) {
-        return res.status(422).json({
-          error: `bodyBand must be one of: ${BODY_BANDS.join(', ')}`,
-          code: 'VALIDATION_ERROR',
-        });
+      let bodyBandInput = req.body.bodyBand;
+      if (bodyBandInput !== undefined && bodyBandInput !== null) {
+        const normalizedInput = typeof bodyBandInput === 'string' ? bodyBandInput.trim().toLowerCase() : null;
+        if (!normalizedInput || !BODY_BANDS.includes(normalizedInput)) {
+          return res.status(422).json({
+            error: `bodyBand must be one of: ${BODY_BANDS.join(', ')}`,
+            code: 'VALIDATION_ERROR',
+          });
+        }
+        bodyBandInput = normalizedInput;
       }
       if (req.body.refresh !== undefined && typeof req.body.refresh !== 'boolean') {
         return res.status(422).json({
@@ -177,7 +200,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
           code: 'VALIDATION_ERROR',
         });
       }
-      const bodyBand = resolveBodyBand({ bodyBand: req.body.bodyBand, bmi: req.body.bmi });
+      const bodyBand = resolveBodyBand({ bodyBand: bodyBandInput, bmi: req.body.bmi });
 
       const urlCheck = validateStandardHttpUrl(req.body.productUrl);
       if (!urlCheck.ok) {
@@ -210,222 +233,282 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
           bodyBand,
           referenceBaseUrl: env.tryon.referenceBaseUrl,
         })?.modelImageUrl || `/api/tryon/references/${gender}/${bodyBand}/preview`;
-      const cacheKey = crypto
-        .createHash('sha256')
-        .update(`${gender}::${bodyBand}::${slot}::${productUrl}`)
-        .digest('hex');
-
-      const forceRefresh = req.body.refresh === true;
-      if (!forceRefresh) {
-        const cachedHit = await store.getTryonCache(cacheKey);
-        const canServeProvider =
-          cachedHit && (cachedHit.provider !== 'mock' || providerStatus.provider === 'mock');
-        if (canServeProvider) {
-          const assetCheck = await storage.getObject(cachedHit.storageKey);
-          if (assetCheck.ok) {
-            const cachedJob = await store.createTryonJob({
-              userId: req.user?.id ?? null,
-              provider: cachedHit.provider || providerStatus.provider,
-              status: 'completed',
-              gender,
-              bodyBand,
-              slot,
-              productUrl,
-              garmentImageUrl,
-              modelImageUrl,
-              resultImageUrl: cachedHit.resultImageUrl,
-              storageKey: cachedHit.storageKey,
-              costInr: 0,
-              latencyMs: 1,
-              cacheKey,
-              cached: true,
-              completedAt: new Date().toISOString(),
-            });
-            res.setHeader('X-Cache', 'HIT');
-            return res.status(200).json({
-              cached: true,
-              costInr: 0,
-              job: cachedJob,
-              pollUrl: `/api/tryon/${cachedJob.id}`,
-            });
-          }
-        }
-      }
-
-      if (!providerStatus.configured) {
-        return res.status(503).json({
-          error: `Try-on provider '${providerStatus.provider}' is not configured`,
-          code: 'SERVICE_UNAVAILABLE',
-        });
-      }
-      if (!providerStatus.withinCap) {
-        return res.status(422).json({
-          error: 'Try-on provider cost exceeds configured per-request cap',
-          code: 'COST_CAP_EXCEEDED',
-        });
-      }
-
-      const { usageKey, limit } = resolveQuotaContext(req, env);
-      const quotaRes = await store.consumeTryonQuota({
-        usageKey,
-        dailyLimit: limit,
-        costInr: providerStatus.estimatedCostInr ?? 0,
-        dailySpendCapInr: env.tryon.dailySpendCapInr,
-      });
-      if (!quotaRes.allowed) {
-        const now = new Date();
-        const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-        const retryAfterSec = Math.max(60, Math.ceil((utcMidnight - now.getTime()) / 1000));
-        res.setHeader('Retry-After', String(retryAfterSec));
-        return res.status(429).json({
-          error:
-            quotaRes.reason === 'DAILY_SPEND_CAP_EXCEEDED'
-              ? 'Daily try-on spend cap reached; please try again tomorrow'
-              : `Daily try-on quota exceeded (${quotaRes.used}/${quotaRes.limit} used today)`,
-          code: 'QUOTA_EXCEEDED',
-          reason: quotaRes.reason,
-          used: quotaRes.used,
-          limit: quotaRes.limit,
-          remaining: quotaRes.remaining,
-        });
-      }
-
-      const job = await store.createTryonJob({
-        userId: req.user?.id ?? null,
-        provider: providerStatus.provider,
-        status: 'queued',
+      const cacheKey = buildTryonCacheKey({
         gender,
         bodyBand,
         slot,
         productUrl,
         garmentImageUrl,
-        modelImageUrl,
-        cacheKey,
+        color,
+        style,
       });
 
-      const startedAt = Date.now();
-      setImmediate(async () => {
-        try {
-          await store.updateTryonJob(job.id, { status: 'processing' });
-          const submitRes = await provider.submitJob({
-            gender,
-            bodyBand,
-            slot,
-            style,
-            title,
-            color,
-            productUrl,
-            garmentImageUrl,
-            modelImageUrl: job.modelImageUrl,
-          });
+      const forceRefresh = req.body.refresh === true;
+      const inFlightKey = `${cacheKey}::${req.user?.id ? `user:${req.user.id}` : 'anon'}`;
+      let resolveInFlight = null;
+      let settledInFlight = null;
 
-          if (!submitRes.ok) {
+      if (!forceRefresh) {
+        const activePromise = inFlightJobs.get(inFlightKey);
+        if (activePromise) {
+          const sharedJob = await activePromise;
+          if (sharedJob) {
+            const latest = (await store.findTryonJobById(sharedJob.id)) || sharedJob;
+            return res.status(202).json({
+              cached: false,
+              deduplicated: true,
+              job: latest,
+              pollUrl: `/api/tryon/${latest.id}`,
+            });
+          }
+        }
+        const slotPromise = new Promise((r) => {
+          resolveInFlight = r;
+        });
+        inFlightJobs.set(inFlightKey, slotPromise);
+      }
+
+      const releaseSlot = () => {
+        if (resolveInFlight) {
+          resolveInFlight(null);
+          resolveInFlight = null;
+          inFlightJobs.delete(inFlightKey);
+        }
+      };
+
+      try {
+        if (!forceRefresh) {
+          const cachedHit = await store.getTryonCache(cacheKey);
+          const canServeProvider =
+            cachedHit && (cachedHit.provider !== 'mock' || providerStatus.provider === 'mock');
+          if (canServeProvider) {
+            const assetCheck = await storage.getObject(cachedHit.storageKey);
+            if (assetCheck.ok) {
+              const cachedJob = await store.createTryonJob({
+                userId: req.user?.id ?? null,
+                provider: cachedHit.provider || providerStatus.provider,
+                status: 'completed',
+                gender,
+                bodyBand,
+                slot,
+                productUrl,
+                garmentImageUrl,
+                modelImageUrl,
+                resultImageUrl: cachedHit.resultImageUrl,
+                storageKey: cachedHit.storageKey,
+                costInr: 0,
+                latencyMs: 1,
+                cacheKey,
+                cached: true,
+                completedAt: new Date().toISOString(),
+              });
+              releaseSlot();
+              res.setHeader('X-Cache', 'HIT');
+              return res.status(200).json({
+                cached: true,
+                costInr: 0,
+                job: cachedJob,
+                pollUrl: `/api/tryon/${cachedJob.id}`,
+              });
+            }
+          }
+        }
+
+        if (!providerStatus.configured) {
+          releaseSlot();
+          return res.status(503).json({
+            error: `Try-on provider '${providerStatus.provider}' is not configured`,
+            code: 'SERVICE_UNAVAILABLE',
+          });
+        }
+        if (!providerStatus.withinCap) {
+          releaseSlot();
+          return res.status(422).json({
+            error: 'Try-on provider cost exceeds configured per-request cap',
+            code: 'COST_CAP_EXCEEDED',
+          });
+        }
+
+        const { usageKey, limit } = resolveQuotaContext(req, env);
+        const chargedCost = providerStatus.estimatedCostInr ?? 0;
+        const quotaRes = await store.consumeTryonQuota({
+          usageKey,
+          dailyLimit: limit,
+          costInr: chargedCost,
+          dailySpendCapInr: env.tryon.dailySpendCapInr,
+        });
+        if (!quotaRes.allowed) {
+          releaseSlot();
+          const now = new Date();
+          const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+          const retryAfterSec = Math.max(60, Math.ceil((utcMidnight - now.getTime()) / 1000));
+          res.setHeader('Retry-After', String(retryAfterSec));
+          return res.status(429).json({
+            error:
+              quotaRes.reason === 'DAILY_SPEND_CAP_EXCEEDED'
+                ? 'Daily try-on spend cap reached; please try again tomorrow'
+                : `Daily try-on quota exceeded (${quotaRes.used}/${quotaRes.limit} used today)`,
+            code: 'QUOTA_EXCEEDED',
+            reason: quotaRes.reason,
+            used: quotaRes.used,
+            limit: quotaRes.limit,
+            remaining: quotaRes.remaining,
+          });
+        }
+
+        const job = await store.createTryonJob({
+          userId: req.user?.id ?? null,
+          provider: providerStatus.provider,
+          status: 'queued',
+          gender,
+          bodyBand,
+          slot,
+          productUrl,
+          garmentImageUrl,
+          modelImageUrl,
+          cacheKey,
+        });
+
+        settledInFlight = Promise.resolve(job);
+        if (resolveInFlight) {
+          inFlightJobs.set(inFlightKey, settledInFlight);
+          resolveInFlight(job);
+          resolveInFlight = null;
+        }
+
+        const startedAt = Date.now();
+        const failJobAndRefund = async (errorMessage, providerJobId = null) => {
+          await store.updateTryonJob(job.id, {
+            status: 'failed',
+            ...(providerJobId ? { providerJobId } : {}),
+            errorMessage,
+            latencyMs: Date.now() - startedAt,
+            completedAt: new Date().toISOString(),
+          });
+          if (typeof store.refundTryonQuota === 'function') {
+            await store.refundTryonQuota({ usageKey, costInr: chargedCost });
+          }
+        };
+
+        setImmediate(async () => {
+          try {
+            await store.updateTryonJob(job.id, { status: 'processing' });
+            const submitRes = await provider.submitJob({
+              gender,
+              bodyBand,
+              slot,
+              style,
+              title,
+              color,
+              productUrl,
+              garmentImageUrl,
+              modelImageUrl: job.modelImageUrl,
+            });
+
+            if (!submitRes.ok) {
+              await failJobAndRefund(submitRes.error || submitRes.code || 'Try-on generation failed');
+              return;
+            }
+
+            let outBuf = submitRes.outputBuffer;
+            let mimeType = submitRes.mimeType || 'image/png';
+            let ext = submitRes.ext || 'png';
+
+            if (!outBuf && submitRes.remoteOutputUrl) {
+              const dl = await safeFetchWithRedirects(submitRes.remoteOutputUrl, {
+                fetchImpl,
+                lookupFn,
+                skipDnsCheck: skipDnsCheck ?? (env.nodeEnv === 'test' && !lookupFn),
+                timeoutMs: 8000,
+                maxRedirects: 2,
+              });
+              if (!dl.ok || !dl.response?.ok) {
+                await failJobAndRefund(
+                  'Failed to download generated try-on output safely',
+                  submitRes.providerJobId
+                );
+                return;
+              }
+              const validated = await validateAndReadRasterImage(dl.response, {
+                maxBytes: 8 * 1024 * 1024,
+                allowedMimeTypes: TRYON_OUTPUT_MIME_TYPES,
+              });
+              if (!validated.ok) {
+                await failJobAndRefund(validated.error, submitRes.providerJobId);
+                return;
+              }
+              outBuf = validated.buffer;
+              mimeType = validated.mimeType;
+              ext = validated.ext;
+            }
+
+            if (!outBuf || outBuf.length === 0) {
+              await failJobAndRefund(
+                'Try-on provider completed without image payload',
+                submitRes.providerJobId
+              );
+              return;
+            }
+
+            const key = `tryon_${job.id.replace(/-/g, '')}.${ext}`;
+            const stored = await storage.putObject({ key, buffer: outBuf, mimeType });
+
             await store.updateTryonJob(job.id, {
-              status: 'failed',
-              errorMessage: submitRes.error || submitRes.code || 'Try-on generation failed',
+              status: 'completed',
+              providerJobId: submitRes.providerJobId,
+              resultImageUrl: stored.publicPath,
+              storageKey: stored.key,
+              costInr: submitRes.costInr ?? 0,
               latencyMs: Date.now() - startedAt,
               completedAt: new Date().toISOString(),
             });
-            return;
-          }
-
-          let outBuf = submitRes.outputBuffer;
-          let mimeType = submitRes.mimeType || 'image/png';
-          let ext = submitRes.ext || 'png';
-
-          if (!outBuf && submitRes.remoteOutputUrl) {
-            const dl = await safeFetchWithRedirects(submitRes.remoteOutputUrl, {
-              fetchImpl,
-              lookupFn,
-              skipDnsCheck: skipDnsCheck ?? env.nodeEnv === 'test',
-              timeoutMs: 8000,
-              maxRedirects: 2,
+            await store.upsertTryonCache({
+              cacheKey,
+              gender,
+              bodyBand,
+              slot,
+              productUrl,
+              resultImageUrl: stored.publicPath,
+              storageKey: stored.key,
+              provider: providerStatus.provider,
+              ttlMs: env.tryon.cacheTtlMs,
             });
-            if (!dl.ok || !dl.response?.ok) {
-              await store.updateTryonJob(job.id, {
-                status: 'failed',
-                providerJobId: submitRes.providerJobId,
-                errorMessage: 'Failed to download generated try-on output safely',
-                latencyMs: Date.now() - startedAt,
-                completedAt: new Date().toISOString(),
-              });
-              return;
+          } catch (bgErr) {
+            await failJobAndRefund(bgErr?.message || 'Unexpected try-on worker failure');
+          } finally {
+            if (inFlightJobs.get(inFlightKey) === settledInFlight) {
+              inFlightJobs.delete(inFlightKey);
             }
-            const validated = await validateAndReadRasterImage(dl.response, {
-              maxBytes: 8 * 1024 * 1024,
-              allowedMimeTypes: TRYON_OUTPUT_MIME_TYPES,
-            });
-            if (!validated.ok) {
-              await store.updateTryonJob(job.id, {
-                status: 'failed',
-                providerJobId: submitRes.providerJobId,
-                errorMessage: validated.error,
-                latencyMs: Date.now() - startedAt,
-                completedAt: new Date().toISOString(),
-              });
-              return;
-            }
-            outBuf = validated.buffer;
-            mimeType = validated.mimeType;
-            ext = validated.ext;
           }
+        });
 
-          const key = `tryon_${job.id.replace(/-/g, '')}.${ext}`;
-          const stored = await storage.putObject({ key, buffer: outBuf, mimeType });
-
-          await store.updateTryonJob(job.id, {
-            status: 'completed',
-            providerJobId: submitRes.providerJobId,
-            resultImageUrl: stored.publicPath,
-            storageKey: stored.key,
-            costInr: submitRes.costInr ?? 0,
-            latencyMs: Date.now() - startedAt,
-            completedAt: new Date().toISOString(),
-          });
-          await store.upsertTryonCache({
-            cacheKey,
-            gender,
-            bodyBand,
-            slot,
-            productUrl,
-            resultImageUrl: stored.publicPath,
-            storageKey: stored.key,
-            provider: providerStatus.provider,
-            ttlMs: env.tryon.cacheTtlMs,
-          });
-        } catch (bgErr) {
-          await store.updateTryonJob(job.id, {
-            status: 'failed',
-            errorMessage: bgErr?.message || 'Unexpected try-on worker failure',
-            latencyMs: Date.now() - startedAt,
-            completedAt: new Date().toISOString(),
-          });
-        }
-      });
-
-      res.setHeader('X-Cache', 'MISS');
-      return res.status(202).json({
-        cached: false,
-        quota: {
-          used: quotaRes.used,
-          limit: quotaRes.limit,
-          remaining: quotaRes.remaining,
-        },
-        job,
-        pollUrl: `/api/tryon/${job.id}`,
-      });
+        res.setHeader('X-Cache', 'MISS');
+        return res.status(202).json({
+          cached: false,
+          quota: {
+            used: quotaRes.used,
+            limit: quotaRes.limit,
+            remaining: quotaRes.remaining,
+          },
+          job,
+          pollUrl: `/api/tryon/${job.id}`,
+        });
+      } catch (innerErr) {
+        releaseSlot();
+        throw innerErr;
+      }
     } catch (err) {
       return next(err);
     }
   });
 
-  router.get('/:id', async (req, res, next) => {
+  router.get('/:id', authOpt, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) {
         return res.status(400).json({ error: 'Invalid try-on job ID', code: 'INVALID_ID' });
       }
       const job = await store.findTryonJobById(req.params.id);
-      if (!job) {
+      if (!job || (job.userId && req.user?.id !== job.userId)) {
         return res.status(404).json({ error: 'Try-on job not found', code: 'NOT_FOUND' });
       }
       return res.status(200).json({ job });

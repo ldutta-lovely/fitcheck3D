@@ -136,6 +136,7 @@ export function canonicalizeProductUrl(rawUrl) {
   for (const key of trackingParams) {
     u.searchParams.delete(key);
   }
+  u.searchParams.sort();
   u.hash = '';
   return u.toString();
 }

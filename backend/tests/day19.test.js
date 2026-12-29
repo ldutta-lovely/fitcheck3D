@@ -3,10 +3,11 @@ import test from 'node:test';
 import { createApp } from '../src/app.js';
 import { getEnv } from '../src/config/env.js';
 import { createMemoryStore } from '../src/db/memoryStore.js';
+import { buildTryonCacheKey } from '../src/routes/tryon.js';
 
-async function pollUntilDone(baseUrl, pollUrl) {
+async function pollUntilDone(baseUrl, pollUrl, headers = {}) {
   for (let i = 0; i < 30; i++) {
-    const res = await fetch(`${baseUrl}${pollUrl}`);
+    const res = await fetch(`${baseUrl}${pollUrl}`, { headers });
     assert.equal(res.status, 200);
     const body = await res.json();
     if (body.job.status === 'completed' || body.job.status === 'failed') {
@@ -161,12 +162,13 @@ test('Try-on caching serves repeat renders free of quota and enforces daily anon
     assert.equal(userQuota.remaining, 4);
 
     // 8. Cache hit with missing backing asset safely falls back to MISS instead of returning a broken URL
-    const cryptoMod = await import('node:crypto');
     const staleProductUrl = 'https://www.myntra.com/tops/mango/7777/buy';
-    const staleCacheKey = cryptoMod
-      .createHash('sha256')
-      .update(`female::balanced::top::${staleProductUrl}`)
-      .digest('hex');
+    const staleCacheKey = buildTryonCacheKey({
+      gender: 'female',
+      bodyBand: 'balanced',
+      slot: 'top',
+      productUrl: staleProductUrl,
+    });
     await store.upsertTryonCache({
       cacheKey: staleCacheKey,
       gender: 'female',
@@ -193,16 +195,19 @@ test('Try-on caching serves repeat renders free of quota and enforces daily anon
     });
     assert.equal(staleRes.status, 202);
     assert.equal(staleRes.headers.get('x-cache'), 'MISS');
-    const staleJob = await pollUntilDone(baseUrl, (await staleRes.json()).pollUrl);
+    const authHdr = { Authorization: `Bearer ${token}` };
+    const staleJob = await pollUntilDone(baseUrl, (await staleRes.json()).pollUrl, authHdr);
     assert.equal(staleJob.status, 'completed');
     assert.notEqual(staleJob.resultImageUrl, '/api/tryon/assets/tryon_deleted_asset.svg');
 
     // 9. Expired cache entry falls back to MISS cleanly
     const expiredProductUrl = 'https://www.myntra.com/tops/mango/7778/buy';
-    const expiredCacheKey = cryptoMod
-      .createHash('sha256')
-      .update(`female::balanced::top::${expiredProductUrl}`)
-      .digest('hex');
+    const expiredCacheKey = buildTryonCacheKey({
+      gender: 'female',
+      bodyBand: 'balanced',
+      slot: 'top',
+      productUrl: expiredProductUrl,
+    });
     await store.upsertTryonCache({
       cacheKey: expiredCacheKey,
       gender: 'female',
@@ -229,7 +234,7 @@ test('Try-on caching serves repeat renders free of quota and enforces daily anon
     });
     assert.equal(expiredRes.status, 202);
     assert.equal(expiredRes.headers.get('x-cache'), 'MISS');
-    await pollUntilDone(baseUrl, (await expiredRes.json()).pollUrl);
+    await pollUntilDone(baseUrl, (await expiredRes.json()).pollUrl, authHdr);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -279,7 +284,7 @@ test('Daily spend cap blocks excessive provider spend and provider failures neve
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
   try {
-    // 1. Failing provider run (spend = 6, failed job) must NOT poison cache
+    // 1. Failing provider run must NOT poison cache and must refund failed quota/spend
     failUpstream = true;
     const failRun = await fetch(`${baseUrl}/api/tryon`, {
       method: 'POST',
@@ -295,22 +300,28 @@ test('Daily spend cap blocks excessive provider spend and provider failures neve
     const failedJob = await pollUntilDone(baseUrl, (await failRun.json()).pollUrl);
     assert.equal(failedJob.status, 'failed');
 
-    // 2. Retrying same product now succeeds (spend = 12) and caches result
+    const refundedQuota = await (await fetch(`${baseUrl}/api/tryon/quota`)).json();
+    assert.equal(refundedQuota.used, 0);
+    assert.equal(refundedQuota.spendInr, 0);
+
+    // 2. Two successful uncached runs (spend = 6 + 6 = 12) succeed and cache results
     failUpstream = false;
-    const okRun = await fetch(`${baseUrl}/api/tryon`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gender: 'male',
-        bodyBand: 'balanced',
-        slot: 'top',
-        productUrl: 'https://www.ajio.com/men-shirt/p/4401',
-      }),
-    });
-    assert.equal(okRun.status, 202);
-    assert.equal(okRun.headers.get('x-cache'), 'MISS');
-    const okJob = await pollUntilDone(baseUrl, (await okRun.json()).pollUrl);
-    assert.equal(okJob.status, 'completed');
+    for (const pid of ['4401', '4402']) {
+      const okRun = await fetch(`${baseUrl}/api/tryon`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gender: 'male',
+          bodyBand: 'balanced',
+          slot: 'top',
+          productUrl: `https://www.ajio.com/men-shirt/p/${pid}`,
+        }),
+      });
+      assert.equal(okRun.status, 202);
+      assert.equal(okRun.headers.get('x-cache'), 'MISS');
+      const okJob = await pollUntilDone(baseUrl, (await okRun.json()).pollUrl);
+      assert.equal(okJob.status, 'completed');
+    }
 
     // 3. Next uncached product (would bring spend from 12 to 18 > cap 15) is blocked with DAILY_SPEND_CAP_EXCEEDED
     const overSpend = await fetch(`${baseUrl}/api/tryon`, {
@@ -320,7 +331,7 @@ test('Daily spend cap blocks excessive provider spend and provider failures neve
         gender: 'male',
         bodyBand: 'balanced',
         slot: 'top',
-        productUrl: 'https://www.ajio.com/men-shirt/p/4402',
+        productUrl: 'https://www.ajio.com/men-shirt/p/4403',
       }),
     });
     assert.equal(overSpend.status, 429);

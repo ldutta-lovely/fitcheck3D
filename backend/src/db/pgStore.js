@@ -816,16 +816,24 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
     },
 
     async getTryonUsage(usageKey) {
-      const res = await pool.query(
-        `SELECT request_count, spend_inr, usage_date::text
-         FROM tryon_daily_usage
-         WHERE usage_key = $1 AND usage_date = CURRENT_DATE`,
-        [usageKey]
-      );
-      const r = res.rows[0];
+      const [userRes, totalRes] = await Promise.all([
+        pool.query(
+          `SELECT request_count, spend_inr, usage_date::text
+           FROM tryon_daily_usage
+           WHERE usage_key = $1 AND usage_date = CURRENT_DATE`,
+          [usageKey]
+        ),
+        pool.query(
+          `SELECT COALESCE(SUM(spend_inr), 0) AS total_spend
+           FROM tryon_daily_usage
+           WHERE usage_date = CURRENT_DATE`
+        ),
+      ]);
+      const r = userRes.rows[0];
       return {
         requestCount: Number(r?.request_count || 0),
         spendInr: Number(r?.spend_inr || 0),
+        totalDailySpendInr: Number(totalRes.rows[0]?.total_spend || 0),
         usageDate: r?.usage_date || new Date().toISOString().slice(0, 10),
       };
     },
@@ -834,6 +842,9 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        if (dailySpendCapInr > 0 && costInr > 0) {
+          await client.query(`SELECT pg_advisory_xact_lock(hashtext('tryon_daily_spend'))`);
+        }
         await client.query(
           `INSERT INTO tryon_daily_usage (usage_key, usage_date, request_count, spend_inr)
            VALUES ($1, CURRENT_DATE, 0, 0)
@@ -846,21 +857,28 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
           [usageKey]
         );
         const used = Number(curRes.rows[0].request_count);
-        const spend = Number(curRes.rows[0].spend_inr);
 
         if (used >= dailyLimit) {
           await client.query('ROLLBACK');
           return { allowed: false, reason: 'DAILY_QUOTA_EXCEEDED', used, limit: dailyLimit, remaining: 0 };
         }
-        if (dailySpendCapInr > 0 && spend + costInr > dailySpendCapInr) {
-          await client.query('ROLLBACK');
-          return {
-            allowed: false,
-            reason: 'DAILY_SPEND_CAP_EXCEEDED',
-            used,
-            limit: dailyLimit,
-            remaining: Math.max(0, dailyLimit - used),
-          };
+        if (dailySpendCapInr > 0 && costInr > 0) {
+          const totalRes = await client.query(
+            `SELECT COALESCE(SUM(spend_inr), 0) AS total_spend
+             FROM tryon_daily_usage
+             WHERE usage_date = CURRENT_DATE`
+          );
+          const totalSpend = Number(totalRes.rows[0]?.total_spend || 0);
+          if (totalSpend + costInr > dailySpendCapInr) {
+            await client.query('ROLLBACK');
+            return {
+              allowed: false,
+              reason: 'DAILY_SPEND_CAP_EXCEEDED',
+              used,
+              limit: dailyLimit,
+              remaining: Math.max(0, dailyLimit - used),
+            };
+          }
         }
 
         const upd = await client.query(
@@ -884,6 +902,16 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
       } finally {
         client.release();
       }
+    },
+
+    async refundTryonQuota({ usageKey, costInr = 0 }) {
+      await pool.query(
+        `UPDATE tryon_daily_usage
+         SET request_count = GREATEST(0, request_count - 1),
+             spend_inr = GREATEST(0, spend_inr - $2)
+         WHERE usage_key = $1 AND usage_date = CURRENT_DATE`,
+        [usageKey, costInr]
+      );
     },
   };
 }
