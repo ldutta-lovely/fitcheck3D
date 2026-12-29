@@ -41,6 +41,7 @@ export function sendCachedAsset(
     }
   }
 
+  res.setHeader('Content-Length', String(buf.length));
   return res.status(200).send(buf);
 }
 

@@ -109,6 +109,7 @@ export function createApp({
           : database;
 
       const snap = monitor.getMetricsSnapshot();
+      res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
         status: 'ok',
         service: 'fitcheck-3d-backend',
@@ -136,6 +137,7 @@ export function createApp({
         ? await dbHealthCheck()
         : await activeStore.healthCheck();
       const ready = Boolean(database?.ok);
+      res.setHeader('Cache-Control', 'no-store');
       return res.status(ready ? 200 : 503).json({
         ready,
         status: ready ? 'ok' : 'unavailable',

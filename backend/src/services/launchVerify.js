@@ -91,12 +91,17 @@ export async function runLaunchVerification({
       const p = await fetchImpl(`${baseUrl}${created.pollUrl}`);
       if (p.ok) finalJob = (await p.json()).job;
     }
-    if (finalJob?.status === 'completed' && finalJob.resultImageUrl?.startsWith('/')) {
-      const aRes = await fetchImpl(`${baseUrl}${finalJob.resultImageUrl}`);
+    if (finalJob?.status === 'completed' && finalJob.storageKey) {
+      const originAssetPath = `/api/tryon/assets/${finalJob.storageKey}`;
+      const aRes = await fetchImpl(`${baseUrl}${originAssetPath}`);
+      const etag = aRes.headers.get('etag');
+      const notMod = etag ? await fetchImpl(`${baseUrl}${originAssetPath}`, { headers: { 'If-None-Match': etag } }) : null;
       tryOk =
+        Boolean(finalJob.resultImageUrl) &&
         aRes.status === 200 &&
         aRes.headers.get('cross-origin-resource-policy') === 'cross-origin' &&
-        (aRes.headers.get('cache-control') || '').includes('immutable');
+        (aRes.headers.get('cache-control') || '').includes('immutable') &&
+        notMod?.status === 304;
     }
   }
   record('tryon_and_cdn_assets', tryOk);

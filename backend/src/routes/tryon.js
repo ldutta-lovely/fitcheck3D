@@ -300,6 +300,9 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
           if (canServeProvider) {
             const assetCheck = await storage.getObject(cachedHit.storageKey);
             if (assetCheck.ok) {
+              const activeResultUrl = cachedHit.storageKey
+                ? buildCdnAssetUrl(`/api/tryon/assets/${cachedHit.storageKey}`, env.cdnAssetBaseUrl)
+                : cachedHit.resultImageUrl;
               const cachedJob = await store.createTryonJob({
                 userId: req.user?.id ?? null,
                 provider: cachedHit.provider || providerStatus.provider,
@@ -310,7 +313,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
                 productUrl,
                 garmentImageUrl,
                 modelImageUrl,
-                resultImageUrl: cachedHit.resultImageUrl,
+                resultImageUrl: activeResultUrl,
                 storageKey: cachedHit.storageKey,
                 costInr: 0,
                 latencyMs: 1,

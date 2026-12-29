@@ -1,9 +1,22 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getEnv } from '../config/env.js';
+import { validateStandardHttpUrl } from '../utils/validators.js';
 import { auditAffiliateNetworks } from './affiliateNetworkAudit.js';
 import { parseSentryDsn } from './monitoring.js';
 import { getTryonProviderStatus } from './tryonProvider.js';
+
+function checkOptionalBaseUrl(rawUrl) {
+  if (!rawUrl) return { configured: false, valid: true };
+  const trimmed = String(rawUrl).trim().replace(/\/+$/, '');
+  const check = validateStandardHttpUrl(trimmed);
+  if (!check.ok) return { configured: true, valid: false, reason: check.error };
+  const parsed = new URL(check.url);
+  if (parsed.search || parsed.hash) {
+    return { configured: true, valid: false, reason: 'URL must not include query parameters or hash fragments' };
+  }
+  return { configured: true, valid: true };
+}
 
 /**
  * Evaluates production readiness across security, database, affiliate IDs, VTON, and monitoring.
@@ -30,8 +43,14 @@ export function runDeploymentPreflight(rawEnv = process.env) {
   const blockers = [];
   const warnings = [];
 
-  if (env.nodeEnv === 'production') {
-    if (!env.databaseUrl) {
+  if (env.storageMode === 'postgres' && !env.databaseUrl) {
+    blockers.push('STORAGE_MODE=postgres requires DATABASE_URL to be configured');
+    checks.push({ id: 'database', status: 'fail', message: 'STORAGE_MODE=postgres without DATABASE_URL' });
+  } else if (env.nodeEnv === 'production') {
+    if (env.storageMode === 'memory') {
+      blockers.push('STORAGE_MODE=memory is ephemeral and unsafe for production; configure postgres');
+      checks.push({ id: 'database', status: 'fail', message: 'STORAGE_MODE=memory blocked in production' });
+    } else if (!env.databaseUrl) {
       blockers.push('DATABASE_URL must be configured in production');
       checks.push({ id: 'database', status: 'fail', message: 'DATABASE_URL missing' });
     } else if (!env.pgSsl && !/localhost|127\.0\.0\.1/i.test(env.databaseUrl)) {
@@ -45,6 +64,16 @@ export function runDeploymentPreflight(rawEnv = process.env) {
     }
   } else {
     checks.push({ id: 'database', status: 'pass', message: `Non-production storage mode: ${env.storageMode}` });
+  }
+
+  for (const [label, val] of [
+    ['TRYON_REFERENCE_BASE_URL', env.tryon.referenceBaseUrl],
+    ['CDN_ASSET_BASE_URL', env.cdnAssetBaseUrl],
+  ]) {
+    const res = checkOptionalBaseUrl(val);
+    if (res.configured && !res.valid) {
+      warnings.push(`${label} is invalid (${res.reason}) and will be ignored cleanly`);
+    }
   }
 
   const netAudit = auditAffiliateNetworks(env);

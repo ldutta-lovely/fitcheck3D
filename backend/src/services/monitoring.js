@@ -36,11 +36,18 @@ function computePercentile(sortedNums, p) {
   return Math.round(sortedNums[idx] * 100) / 100;
 }
 
+function scrubSensitiveText(raw) {
+  return String(raw || 'Unhandled server error')
+    .replace(/:\/\/[^@\s/]+@/g, '://[REDACTED]@')
+    .replace(/\b(Bearer|Key|Token)\s+[^\s,;]+/gi, '$1 [REDACTED]')
+    .slice(0, 240);
+}
+
 /**
  * Lightweight observability service tracking latency percentiles, slow-request alerts,
  * optional Sentry error reporting, and optional webhook alerts.
  */
-export function createMonitor({ env, fetchImpl = globalThis.fetch } = {}) {
+export function createMonitor({ env, fetchImpl = globalThis.fetch, alertCooldownMs = 60_000 } = {}) {
   const monCfg = env?.monitoring || {};
   const alertLatencyThresholdMs = Number(monCfg.alertLatencyMs || 1500);
   const sentry = parseSentryDsn(monCfg.sentryDsn);
@@ -49,6 +56,8 @@ export function createMonitor({ env, fetchImpl = globalThis.fetch } = {}) {
 
   const latencySamples = [];
   const alerts = [];
+  const recent5xxTimestamps = [];
+  const lastWebhookByType = new Map();
   let totalRequests = 0;
   let errors4xx = 0;
   let errors5xx = 0;
@@ -65,6 +74,11 @@ export function createMonitor({ env, fetchImpl = globalThis.fetch } = {}) {
 
   async function dispatchExternalAlert(payload) {
     if (!fetchImpl || !webhookUrl) return;
+    const now = Date.now();
+    const lastSent = lastWebhookByType.get(payload.type) || 0;
+    if (alertCooldownMs > 0 && now - lastSent < alertCooldownMs) return;
+    lastWebhookByType.set(payload.type, now);
+
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 3000);
     try {
@@ -85,8 +99,8 @@ export function createMonitor({ env, fetchImpl = globalThis.fetch } = {}) {
   }
 
   async function reportError(err, context = {}) {
-    const safeMsg = String(err?.message || 'Unhandled server error').slice(0, 240);
-    const safePath = String(context.path || '').slice(0, 120);
+    const safeMsg = scrubSensitiveText(err?.message);
+    const safePath = scrubSensitiveText(context.path || '').slice(0, 120);
     const safeMethod = String(context.method || 'UNKNOWN').slice(0, 16);
 
     pushAlert({
@@ -143,8 +157,13 @@ export function createMonitor({ env, fetchImpl = globalThis.fetch } = {}) {
 
   function recordRequest({ method, path, statusCode, durationMs }) {
     totalRequests += 1;
-    if (statusCode >= 500) errors5xx += 1;
-    else if (statusCode >= 400) errors4xx += 1;
+    if (statusCode >= 500) {
+      errors5xx += 1;
+      recent5xxTimestamps.push(Date.now());
+      if (recent5xxTimestamps.length > 200) recent5xxTimestamps.shift();
+    } else if (statusCode >= 400) {
+      errors4xx += 1;
+    }
 
     latencySamples.push(durationMs);
     if (latencySamples.length > 500) latencySamples.shift();
@@ -195,8 +214,12 @@ export function createMonitor({ env, fetchImpl = globalThis.fetch } = {}) {
   function getMetricsSnapshot() {
     const sorted = [...latencySamples].sort((a, b) => a - b);
     const maxLatency = sorted.length > 0 ? Math.round(sorted[sorted.length - 1] * 100) / 100 : 0;
+    const cutoffMs = Date.now() - 300_000;
+    while (recent5xxTimestamps.length > 0 && recent5xxTimestamps[0] < cutoffMs) {
+      recent5xxTimestamps.shift();
+    }
     return {
-      status: errors5xx > 0 ? 'degraded' : 'healthy',
+      status: recent5xxTimestamps.length > 0 ? 'degraded' : 'healthy',
       uptimeSeconds: Math.round(process.uptime()),
       sentryConfigured: sentry.ok,
       webhookConfigured: Boolean(webhookUrl),
