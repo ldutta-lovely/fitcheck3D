@@ -14,6 +14,7 @@ import { createLooksRouter } from './routes/looks.js';
 import { createParseUrlRouter } from './routes/parseUrl.js';
 import { createProfilesRouter } from './routes/profiles.js';
 import { createSizeChartsRouter } from './routes/sizeCharts.js';
+import { createTryonRouter } from './routes/tryon.js';
 
 /**
  * Builds the Express application with Days 1–5 routes, CORS, security headers, and error handling.
@@ -128,6 +129,7 @@ export function createApp({
   app.use('/api/looks', createLooksRouter({ store: activeStore, requireAuth }));
   app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
   app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
+  app.use('/api/tryon', createTryonRouter({ store: activeStore, env, fetchImpl }));
   app.use('/api/affiliate', clickLimiter, createAffiliateRouter({ env }));
   app.use(
     '/api/parse-url',

@@ -1,0 +1,198 @@
+import crypto from 'node:crypto';
+
+export const TRYON_PROVIDERS = {
+  mock: {
+    id: 'mock',
+    name: 'FitCheck Local Simulator',
+    supportsAsync: true,
+    defaultCostInr: 0,
+    endpoint: null,
+  },
+  fashn: {
+    id: 'fashn',
+    name: 'FASHN Virtual Try-On v1.5',
+    supportsAsync: true,
+    defaultCostInr: 6.5,
+    endpoint: 'https://api.fashn.ai/v1/run',
+    statusUrl: (id) => `https://api.fashn.ai/v1/status/${encodeURIComponent(id)}`,
+  },
+  fal: {
+    id: 'fal',
+    name: 'fal.ai FASHN / IDM-VTON Queue',
+    supportsAsync: true,
+    defaultCostInr: 5.5,
+    endpoint: 'https://queue.fal.run/fal-ai/fashn/tryon/v1.5',
+    statusUrl: (id) => `https://queue.fal.run/fal-ai/fashn/tryon/v1.5/requests/${encodeURIComponent(id)}/status`,
+  },
+  idm_vton: {
+    id: 'idm_vton',
+    name: 'IDM-VTON Hosted Inference',
+    supportsAsync: true,
+    defaultCostInr: 7.0,
+    endpoint: 'https://api.replicate.com/v1/predictions',
+    statusUrl: (id) => `https://api.replicate.com/v1/predictions/${encodeURIComponent(id)}`,
+  },
+  replicate: {
+    id: 'replicate',
+    name: 'Replicate Virtual Try-On',
+    supportsAsync: true,
+    defaultCostInr: 7.5,
+    endpoint: 'https://api.replicate.com/v1/predictions',
+    statusUrl: (id) => `https://api.replicate.com/v1/predictions/${encodeURIComponent(id)}`,
+  },
+};
+
+function renderMockTryonSvg({ gender, bodyBand, slot, style, title, color }) {
+  const safeTitle = String(title || 'Outfit Preview')
+    .replace(/[<>&"']/g, '')
+    .slice(0, 40);
+  const swatch = /^#[0-9a-f]{3,8}$/i.test(String(color || '')) ? color : '#c45531';
+  const bandWidth =
+    bodyBand === 'slender' ? 54 : bodyBand === 'balanced' ? 66 : bodyBand === 'curvy' ? 78 : 90;
+  const cx = 200;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="540" viewBox="0 0 400 540">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6f2eb"/>
+      <stop offset="100%" stop-color="#e8e0d3"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="540" fill="url(#bg)"/>
+  <ellipse cx="${cx}" cy="485" rx="95" ry="14" fill="#d3c9b8"/>
+  <circle cx="${cx}" cy="92" r="24" fill="#d8ab88"/>
+  <rect x="${cx - bandWidth / 2}" y="126" width="${bandWidth}" height="${slot === 'bottom' ? 70 : 148}" rx="18" fill="${swatch}" opacity="0.92"/>
+  <rect x="${cx - bandWidth * 0.44}" y="270" width="${bandWidth * 0.4}" height="190" rx="12" fill="${slot === 'top' ? '#2c3540' : swatch}" opacity="0.88"/>
+  <rect x="${cx + bandWidth * 0.04}" y="270" width="${bandWidth * 0.4}" height="190" rx="12" fill="${slot === 'top' ? '#2c3540' : swatch}" opacity="0.88"/>
+  <rect x="24" y="20" width="352" height="44" rx="12" fill="#fdfcfa" stroke="#dfd8cc"/>
+  <text x="40" y="46" font-family="sans-serif" font-size="13" font-weight="700" fill="#1a1917">${safeTitle}</text>
+  <text x="200" y="518" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="600" fill="#5b554c">FitCheck AI Preview · ${gender.toUpperCase()} · ${bodyBand.toUpperCase()} · ${style || slot}</text>
+</svg>`;
+}
+
+/**
+ * Evaluates provider readiness & enforces per-request cost caps without leaking secrets.
+ */
+export function getTryonProviderStatus(tryonConfig) {
+  const meta = TRYON_PROVIDERS[tryonConfig.provider] || TRYON_PROVIDERS.mock;
+  const requiresKey = meta.id !== 'mock';
+  const configured = !requiresKey || Boolean(tryonConfig.apiKey);
+  const estimatedCostInr = meta.id === 'mock' ? 0 : tryonConfig.costPerRunInr;
+  const withinCap = estimatedCostInr <= tryonConfig.maxCostInr;
+
+  return {
+    provider: meta.id,
+    name: meta.name,
+    configured,
+    supportsAsync: meta.supportsAsync,
+    estimatedCostInr,
+    maxCostInr: tryonConfig.maxCostInr,
+    withinCap,
+    ready: configured && withinCap,
+  };
+}
+
+/**
+ * Creates a provider adapter capable of running mock simulation locally or calling live VTON APIs.
+ */
+export function createTryonProvider({ tryonConfig, fetchImpl = globalThis.fetch } = {}) {
+  const status = getTryonProviderStatus(tryonConfig);
+
+  async function submitJob(input) {
+    if (!status.configured) {
+      return {
+        ok: false,
+        code: 'PROVIDER_NOT_CONFIGURED',
+        error: `TRYON_API_KEY is missing for provider '${status.provider}'`,
+      };
+    }
+    if (!status.withinCap) {
+      return {
+        ok: false,
+        code: 'COST_CAP_EXCEEDED',
+        error: `Estimated cost (INR ${status.estimatedCostInr}) exceeds per-request cap (INR ${status.maxCostInr})`,
+      };
+    }
+
+    if (status.provider === 'mock') {
+      const svg = renderMockTryonSvg(input);
+      return {
+        ok: true,
+        providerJobId: `mock_${crypto.randomBytes(6).toString('hex')}`,
+        status: 'completed',
+        costInr: 0,
+        outputBuffer: Buffer.from(svg, 'utf8'),
+        mimeType: 'image/svg+xml',
+        ext: 'svg',
+      };
+    }
+
+    const meta = TRYON_PROVIDERS[status.provider];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), tryonConfig.providerTimeoutMs || 10000);
+    try {
+      const authHeader =
+        status.provider === 'fal'
+          ? `Key ${tryonConfig.apiKey}`
+          : status.provider === 'replicate' || status.provider === 'idm_vton'
+          ? `Token ${tryonConfig.apiKey}`
+          : `Bearer ${tryonConfig.apiKey}`;
+
+      const payload =
+        status.provider === 'fashn' || status.provider === 'fal'
+          ? {
+              model_image: input.modelImageUrl,
+              garment_image: input.garmentImageUrl,
+              category: input.slot === 'bottom' ? 'bottoms' : input.slot === 'dress' ? 'one-pieces' : 'tops',
+            }
+          : {
+              input: {
+                human_img: input.modelImageUrl,
+                garm_img: input.garmentImageUrl,
+                garment_des: input.title || 'apparel item',
+              },
+            };
+
+      const res = await fetchImpl(meta.endpoint, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: authHeader,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        return {
+          ok: false,
+          code: 'PROVIDER_HTTP_ERROR',
+          error: `Try-on provider returned HTTP ${res.status}`,
+        };
+      }
+      const data = await res.json();
+      const outputUrl =
+        (Array.isArray(data.output) ? data.output[0] : data.output) || data.image?.url || null;
+      return {
+        ok: true,
+        providerJobId: String(data.id || data.request_id || crypto.randomUUID()),
+        status: outputUrl ? 'completed' : 'processing',
+        costInr: status.estimatedCostInr,
+        remoteOutputUrl: outputUrl,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        code: err?.name === 'AbortError' ? 'PROVIDER_TIMEOUT' : 'PROVIDER_ERROR',
+        error: err?.message || 'Try-on provider request failed',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    getStatus: () => ({ ...status }),
+    submitJob,
+  };
+}

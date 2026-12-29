@@ -31,6 +31,16 @@ export function getEnv(source = process.env) {
   const parseCacheTtlMs =
     Number.isFinite(parseCacheTtlRaw) && parseCacheTtlRaw >= 1000 ? parseCacheTtlRaw : 21600000;
 
+  const tryonProviderRaw = (source.TRYON_PROVIDER || 'mock').trim().toLowerCase();
+  const tryonProvider = ['mock', 'fashn', 'fal', 'replicate', 'idm_vton'].includes(tryonProviderRaw)
+    ? tryonProviderRaw
+    : 'mock';
+  const numOpt = (raw, fallback, min = 0) => {
+    if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= min ? n : fallback;
+  };
+
   return {
     port,
     nodeEnv,
@@ -41,6 +51,19 @@ export function getEnv(source = process.env) {
     authSecret,
     authTtlSeconds,
     parseCacheTtlMs,
+    tryon: {
+      provider: tryonProvider,
+      apiKey: (source.TRYON_API_KEY || '').trim(),
+      costPerRunInr: numOpt(source.TRYON_COST_PER_RUN_INR, 6, 0),
+      maxCostInr: numOpt(source.TRYON_MAX_COST_INR, 15, 0),
+      dailyUserQuota: Math.floor(numOpt(source.TRYON_DAILY_USER_QUOTA, 5, 1)),
+      dailyAnonQuota: Math.floor(numOpt(source.TRYON_DAILY_ANON_QUOTA, 2, 1)),
+      dailySpendCapInr: numOpt(source.TRYON_DAILY_SPEND_CAP_INR, 500, 0),
+      cacheTtlMs: Math.floor(numOpt(source.TRYON_CACHE_TTL_MS, 86400000, 1000)),
+      providerTimeoutMs: Math.floor(numOpt(source.TRYON_PROVIDER_TIMEOUT_MS, 10000, 500)),
+      storageDir: (source.TRYON_STORAGE_DIR || './storage/tryon').trim(),
+      referenceBaseUrl: (source.TRYON_REFERENCE_BASE_URL || '').trim(),
+    },
     amazonTag: (source.AMAZON_TAG || 'fitcheck3d-21').trim(),
     cuelinksPid: (source.CUELINKS_PID || 'FITCHECK_PID').trim(),
     admitadCode: (source.ADMITAD_CODE || 'fitcheck3d').trim(),
