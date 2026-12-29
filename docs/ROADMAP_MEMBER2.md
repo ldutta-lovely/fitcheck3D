@@ -32,11 +32,11 @@
 - [x] **Day 20 — Team Sync #4 (Load & Latency QA):** Added concurrent burst, atomic quota isolation, error-recovery, and `POST`-scoped 30 req/min rate-limiter QA tests (`backend/tests/day20_qa.test.js`), updated `/api/v1`, `docs/API_CONTRACT_V1.md`, and `backend/README.md`.
 
 ## Week 5 (Days 21–25) — Affiliate Approvals & Security
-- [ ] **Day 21 — Compliance & Legal Pages:** Publish Privacy Policy, Terms of Use, and clear Affiliate Disclosure pages required for partner network review.
-- [ ] **Day 22 — Affiliate Network Applications:** Apply/verify publisher IDs on Amazon Associates India, Cuelinks, Admitad, and EarnKaro/Meesho Creator.
-- [ ] **Day 23 — Partner Console Backend:** Wire Partner Console stats to real DB click logs and conversion-rate projections.
-- [ ] **Day 24 — Security & Input Audit:** Audit all endpoints for SQL/NoSQL injection, XSS, SSRF, secret exposure, and CORS lock-down.
-- [ ] **Day 25 — Team Sync #5 (Beta Freeze):** Code freeze for v1 beta; run full bug-bash #1 with Member 1 and triage all P0/P1 issues.
+- [x] **Day 21 — Compliance & Legal Pages:** Published versioned Privacy Policy, Terms of Use, and FTC/ASCI Affiliate Disclosure endpoints in JSON and CSP-hardened HTML (`/api/legal/:slug`, `/legal/:slug`) via `backend/data/legalDocuments.js` & `backend/src/routes/legal.js`.
+- [x] **Day 22 — Affiliate Network Applications:** Implemented publisher ID readiness checks (`AMAZON_TAG`, `CUELINKS_PID`, `ADMITAD_CODE`, `MEESHO_CREATOR_ID`, `EARNKARO_ID`) with masked secrets and deep-link attribution verification in `backend/src/services/affiliateNetworkAudit.js` (`GET /api/affiliate/networks`, `POST /api/affiliate/verify`).
+- [x] **Day 23 — Partner Console Backend:** Added role/key-protected Partner Console analytics (`GET /api/partner/overview`) and formula-safe CSV exports (`GET /api/partner/clicks`) wired to real `affiliate_clicks` and `tryon_jobs` aggregates with multi-scenario payout projections.
+- [x] **Day 24 — Security & Input Audit:** Enforced production CORS/secret lock-down (`env.js`), null-byte input rejection & 256 KB payload limits (`app.js`), parameterized SQL verification, standard-port checks on `parseUrl`/`clicks`/`looks`, `alg=none` JWT rejection, and prod DB error masking (`backend/tests/day24_security.test.js`).
+- [x] **Day 25 — Team Sync #5 (Beta Freeze):** Locked Week 5 beta endpoints in `/api/v1` (`roadmapDay: 25`), `docs/API_CONTRACT_V1.md`, and `backend/README.md`, and verified end-to-end beta freeze integration QA (`backend/tests/day25_beta_freeze.test.js`).
 
 ## Week 6 (Days 26–30) — Deployment, Monitoring & Launch
 - [ ] **Day 26 — Bug-Bash Fixes:** Fix backend, metadata-parser, and try-on edge cases reported during beta testing.

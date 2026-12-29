@@ -179,3 +179,14 @@ Endpoints:
   - **Errors:** `422 VALIDATION_ERROR`, `422 COST_CAP_EXCEEDED`, `429 QUOTA_EXCEEDED` (with `Retry-After` header), `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.
 - `GET /api/tryon/:id` *(optional Bearer JWT)* — Polls async try-on job status (`queued` -> `processing` -> `completed` | `failed`); enforces owner isolation (`404 NOT_FOUND` for jobs owned by another user).
 - `GET /api/tryon/assets/:key` — Serves generated raster/SVG try-on output safely (`nosniff`, key allowlist blocking path traversal).
+
+---
+
+## 11. Compliance, Network Readiness & Partner Console (Week 5 — Days 21–25)
+- `GET /api/legal` — Lists versioned Privacy Policy, Terms of Use, and FTC/ASCI Affiliate Disclosure metadata + API/HTML links (`Cache-Control: public, max-age=3600`).
+- `GET /api/legal/:slug` *(slugs: `privacy` | `terms` | `affiliate-disclosure`)* — Returns JSON (`?format=json`, default) or CSP-hardened HTML (`?format=html`).
+- `GET /legal/:slug` — Crawler-friendly public legal endpoints defaulting to sanitized HTML (`Vary: Accept`, `X-Frame-Options: DENY`).
+- `GET /api/affiliate/networks` — Audits `AMAZON_TAG`, `CUELINKS_PID`, `ADMITAD_CODE`, `MEESHO_CREATOR_ID`, and `EARNKARO_ID` readiness with masked IDs (`placeholder` vs `ready` vs `invalid`), attribution verification, and compliance checklist.
+- `POST /api/affiliate/verify` — Validates standard-port retailer URLs, runs `rewriteAffiliateUrl`, and verifies attribution query/path integrity (`400 VALIDATION_ERROR` on SSRF/port/param errors).
+- `GET /api/partner/overview?days=30&conversionRate=4&approvalRate=85&platform=` *(Requires Bearer JWT with role `partner`|`admin` or constant-time `X-Partner-Key`)* — Returns live DB click aggregates, conservative/selected/optimistic payout projections, daily UTC series, top items, size-breakdown metrics, try-on funnel metrics, and masked network readiness.
+- `GET /api/partner/clicks?days=30&platform=&limit=50&offset=0&format=json|csv` *(Partner/Admin auth required)* — Returns paginated click logs or formula-injection-sanitized CSV exports (`Content-Type: text/csv; charset=utf-8`, `X-Content-Type-Options: nosniff`).
