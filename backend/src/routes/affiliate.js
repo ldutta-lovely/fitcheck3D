@@ -3,6 +3,40 @@ import { auditAffiliateNetworks, verifyAffiliateDeepLink } from '../services/aff
 import { rewriteAffiliateUrl } from '../services/affiliateRewriter.js';
 import { isPlainObject, VALID_PLATFORMS } from '../utils/validators.js';
 
+function parseAffiliateBodyOptions(req, env) {
+  if (!isPlainObject(req.body)) {
+    return { ok: false, error: 'Request body must be a JSON object' };
+  }
+  if (
+    req.body.platform !== undefined &&
+    req.body.platform !== null &&
+    typeof req.body.platform !== 'string'
+  ) {
+    return { ok: false, error: 'platform must be a string' };
+  }
+  const platformOverride = req.body.platform ? req.body.platform.trim().toLowerCase() : undefined;
+  if (platformOverride && !VALID_PLATFORMS.includes(platformOverride)) {
+    return { ok: false, error: `platform must be one of: ${VALID_PLATFORMS.join(', ')}` };
+  }
+  if (req.body.preferAppDeepLink !== undefined && typeof req.body.preferAppDeepLink !== 'boolean') {
+    return { ok: false, error: 'preferAppDeepLink must be a boolean' };
+  }
+  return {
+    ok: true,
+    platformOverride,
+    preferAppDeepLink: req.body.preferAppDeepLink ?? true,
+    opts: {
+      platform: platformOverride,
+      preferAppDeepLink: req.body.preferAppDeepLink ?? true,
+      amazonTag: env.amazonTag,
+      cuelinksPid: env.cuelinksPid,
+      admitadCode: env.admitadCode,
+      meeshoCreatorId: env.meeshoCreatorId,
+      earnkaroId: env.earnkaroId,
+    },
+  };
+}
+
 export function createAffiliateRouter({ env }) {
   const router = express.Router();
 
@@ -12,39 +46,14 @@ export function createAffiliateRouter({ env }) {
   });
 
   router.post('/verify', (req, res) => {
-    if (!isPlainObject(req.body)) {
-      return res.status(400).json({
-        error: 'Request body must be a JSON object',
-        code: 'VALIDATION_ERROR',
-      });
-    }
-    if (
-      req.body.platform !== undefined &&
-      req.body.platform !== null &&
-      typeof req.body.platform !== 'string'
-    ) {
-      return res.status(400).json({
-        error: 'platform must be a string',
-        code: 'VALIDATION_ERROR',
-      });
-    }
-    const platformOverride = req.body.platform ? req.body.platform.trim().toLowerCase() : undefined;
-    if (platformOverride && !VALID_PLATFORMS.includes(platformOverride)) {
-      return res.status(400).json({
-        error: `platform must be one of: ${VALID_PLATFORMS.join(', ')}`,
-        code: 'VALIDATION_ERROR',
-      });
-    }
-    if (req.body.preferAppDeepLink !== undefined && typeof req.body.preferAppDeepLink !== 'boolean') {
-      return res.status(400).json({
-        error: 'preferAppDeepLink must be a boolean',
-        code: 'VALIDATION_ERROR',
-      });
+    const parsed = parseAffiliateBodyOptions(req, env);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error, code: 'VALIDATION_ERROR' });
     }
     const verified = verifyAffiliateDeepLink({
       url: req.body.url,
-      platform: platformOverride,
-      preferAppDeepLink: req.body.preferAppDeepLink ?? true,
+      platform: parsed.platformOverride,
+      preferAppDeepLink: parsed.preferAppDeepLink,
       env,
     });
     if (!verified.ok) {
@@ -57,29 +66,11 @@ export function createAffiliateRouter({ env }) {
   });
 
   router.post('/rewrite', (req, res) => {
-    if (!isPlainObject(req.body)) {
-      return res.status(400).json({
-        error: 'Request body must be a JSON object',
-        code: 'VALIDATION_ERROR',
-      });
+    const parsed = parseAffiliateBodyOptions(req, env);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error, code: 'VALIDATION_ERROR' });
     }
-
-    const platformOverride = req.body.platform ? String(req.body.platform).toLowerCase() : undefined;
-    if (platformOverride && !VALID_PLATFORMS.includes(platformOverride)) {
-      return res.status(400).json({
-        error: `platform must be one of: ${VALID_PLATFORMS.join(', ')}`,
-        code: 'VALIDATION_ERROR',
-      });
-    }
-
-    const opts = {
-      platform: platformOverride,
-      preferAppDeepLink: req.body.preferAppDeepLink !== false,
-      amazonTag: env.amazonTag,
-      cuelinksPid: env.cuelinksPid,
-      admitadCode: env.admitadCode,
-      meeshoCreatorId: env.meeshoCreatorId,
-    };
+    const opts = parsed.opts;
 
     if (Array.isArray(req.body.urls)) {
       if (req.body.urls.length === 0 || req.body.urls.length > 50) {

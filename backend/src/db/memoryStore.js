@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { BRAND_SIZE_CHARTS } from '../../data/brandSizeCharts.js';
 import { SEED_CATALOG_ITEMS } from '../../data/catalogSeed.js';
-import { buildConversionProjections } from '../utils/partnerProjections.js';
+import { buildConversionProjections, toPublicClickSummary } from '../utils/partnerProjections.js';
 
 function clone(obj) {
   return obj === null || obj === undefined ? obj : structuredClone(obj);
@@ -210,6 +210,9 @@ export function createMemoryStore() {
         createdAt: new Date().toISOString(),
       };
       clicks.unshift(entry);
+      if (clicks.length > 5000) {
+        clicks.length = 5000;
+      }
       return clone(entry);
     },
 
@@ -252,7 +255,7 @@ export function createMemoryStore() {
         estTotalCommissionInr: Math.round(estTotalCommissionInr * 100) / 100,
         projected10kClicksInr,
         byPlatform: Array.from(byPlatformMap.values()).sort((a, b) => b.clicks - a.clicks),
-        recentClicks: filtered.slice(0, limit).map(clone),
+        recentClicks: filtered.slice(0, limit).map((c) => toPublicClickSummary(c)),
       };
     },
 
@@ -394,20 +397,7 @@ export function createMemoryStore() {
         total: filtered.length,
         limit,
         offset,
-        clicks: filtered.slice(offset, offset + limit).map((c) => ({
-          id: c.id,
-          createdAt: c.createdAt,
-          platform: c.platform,
-          title: c.title,
-          itemRef: c.itemRef,
-          recommendedSize: c.recommendedSize,
-          priceInr: c.priceInr,
-          commissionRate: c.commissionRate,
-          estCommissionInr: c.estCommissionInr,
-          subId: c.subId,
-          referrer: c.referrer,
-          targetUrl: c.targetUrl,
-        })),
+        clicks: filtered.slice(offset, offset + limit).map((c) => toPublicClickSummary(c)),
       };
     },
 

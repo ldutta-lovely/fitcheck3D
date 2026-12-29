@@ -57,6 +57,28 @@ export function buildConversionProjections({
 }
 
 /**
+ * Strips internal tracking/identity fields (ipHash, userAgent, userId) from click records before exposure.
+ */
+export function toPublicClickSummary(c) {
+  if (!c) return null;
+  return {
+    id: c.id,
+    catalogItemId: c.catalogItemId ?? null,
+    itemRef: c.itemRef ?? null,
+    title: c.title,
+    platform: c.platform,
+    priceInr: c.priceInr,
+    commissionRate: c.commissionRate,
+    estCommissionInr: c.estCommissionInr,
+    recommendedSize: c.recommendedSize ?? null,
+    targetUrl: c.targetUrl,
+    subId: c.subId,
+    referrer: c.referrer ?? null,
+    createdAt: c.createdAt,
+  };
+}
+
+/**
  * Escapes CSV values cleanly while neutralizing spreadsheet formula injection (=, +, -, @, tab, CR).
  */
 export function sanitizeCsvCell(value) {

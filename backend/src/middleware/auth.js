@@ -4,9 +4,8 @@ import { verifyToken } from '../utils/security.js';
 function extractBearerToken(req) {
   const header = req.headers.authorization;
   if (!header || typeof header !== 'string') return null;
-  const [scheme, token] = header.split(' ');
-  if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) return null;
-  return token.trim();
+  const match = header.trim().match(/^Bearer\s+([^\s]+)$/i);
+  return match ? match[1] : null;
 }
 
 function timingSafeSecretMatch(presented, expected) {
@@ -62,6 +61,12 @@ export function createAuthMiddleware(authSecret, { partnerConsoleKey = '' } = {}
 
   function requirePartner(req, res, next) {
     const rawKey = req.headers['x-partner-key'];
+    if (Array.isArray(rawKey)) {
+      return res.status(400).json({
+        error: 'Duplicate X-Partner-Key header is not allowed',
+        code: 'VALIDATION_ERROR',
+      });
+    }
     const presentedKey = typeof rawKey === 'string' ? rawKey.trim() : '';
     if (partnerConsoleKey && presentedKey) {
       if (timingSafeSecretMatch(presentedKey, partnerConsoleKey)) {

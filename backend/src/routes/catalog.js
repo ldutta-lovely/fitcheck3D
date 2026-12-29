@@ -39,6 +39,7 @@ export function createCatalogRouter({ store, env }) {
       cuelinksPid: env.cuelinksPid,
       admitadCode: env.admitadCode,
       meeshoCreatorId: env.meeshoCreatorId,
+      earnkaroId: env.earnkaroId,
     };
   }
 

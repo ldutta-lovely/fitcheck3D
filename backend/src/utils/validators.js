@@ -240,6 +240,15 @@ export function validateProfileInput(body, { partial = false } = {}) {
   return errors.length ? { ok: false, errors } : { ok: true, data };
 }
 
+function sanitizeSnapshotColor(rawColor) {
+  if (typeof rawColor !== 'string') return '#4b6e8c';
+  const trimmed = rawColor.trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(trimmed) || /^[a-zA-Z0-9 _-]{1,24}$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '#4b6e8c';
+}
+
 function sanitizeGarmentSnapshot(raw) {
   if (raw === undefined || raw === null) return null;
   if (!isPlainObject(raw)) return null;
@@ -250,7 +259,7 @@ function sanitizeGarmentSnapshot(raw) {
     platform: VALID_PLATFORMS.includes(raw.platform) ? raw.platform : 'other',
     slot: ['top', 'bottom', 'dress'].includes(raw.slot) ? raw.slot : 'top',
     style: typeof raw.style === 'string' ? raw.style.slice(0, 40) : 'tshirt',
-    color: typeof raw.color === 'string' ? raw.color.slice(0, 24) : '#4b6e8c',
+    color: sanitizeSnapshotColor(raw.color),
     pattern: typeof raw.pattern === 'string' ? raw.pattern.slice(0, 32) : 'cotton',
     price: Number.isFinite(Number(raw.price)) && Number(raw.price) >= 0 ? Math.round(Number(raw.price)) : 0,
     url: typeof raw.url === 'string' && validateStandardHttpUrl(raw.url).ok ? raw.url.trim() : null,

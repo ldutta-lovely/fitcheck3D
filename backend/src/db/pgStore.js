@@ -1,4 +1,4 @@
-import { buildConversionProjections } from '../utils/partnerProjections.js';
+import { buildConversionProjections, toPublicClickSummary } from '../utils/partnerProjections.js';
 
 function mapUserRow(row) {
   if (!row) return null;
@@ -518,7 +518,7 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
           grossInr: Number(r.gross_inr),
           estCommissionInr: Number(r.est_commission_inr),
         })),
-        recentClicks: recentRes.rows.map(mapClickRow),
+        recentClicks: recentRes.rows.map((r) => toPublicClickSummary(mapClickRow(r))),
       };
     },
 

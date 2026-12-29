@@ -1,4 +1,4 @@
-import { rewriteAffiliateUrl } from './affiliateRewriter.js';
+import { resolveEffectiveMeeshoId, rewriteAffiliateUrl } from './affiliateRewriter.js';
 import { PLATFORM_DEFAULT_RATES, validateStandardHttpUrl } from '../utils/validators.js';
 
 const NETWORK_SPECS = [
@@ -43,7 +43,7 @@ const NETWORK_SPECS = [
 export function maskPublisherId(rawId) {
   const s = String(rawId || '').trim();
   if (!s) return null;
-  if (s.length <= 4) return '*'.repeat(s.length);
+  if (s.length <= 6) return '*'.repeat(s.length);
   return `${s.slice(0, 2)}${'*'.repeat(Math.min(8, s.length - 4))}${s.slice(-2)}`;
 }
 
@@ -128,9 +128,14 @@ export function auditAffiliateNetworks(env) {
       cuelinksPid: env.cuelinksPid,
       admitadCode: env.admitadCode,
       meeshoCreatorId: env.meeshoCreatorId,
+      earnkaroId: env.earnkaroId,
     });
+    const effectiveExpectedId =
+      spec.id === 'meesho'
+        ? resolveEffectiveMeeshoId({ meeshoCreatorId: env.meeshoCreatorId, earnkaroId: env.earnkaroId })
+        : trimmed;
     const verification = sampleRewrite.ok
-      ? evaluateRewrittenAttribution(sampleRewrite.platform, sampleRewrite.affiliateUrl, trimmed)
+      ? evaluateRewrittenAttribution(sampleRewrite.platform, sampleRewrite.affiliateUrl, effectiveExpectedId)
       : { valid: false, checks: [sampleRewrite.error || 'Rewrite failed'] };
 
     return {
@@ -186,6 +191,7 @@ export function verifyAffiliateDeepLink({ url, platform, preferAppDeepLink = tru
     cuelinksPid: env.cuelinksPid,
     admitadCode: env.admitadCode,
     meeshoCreatorId: env.meeshoCreatorId,
+    earnkaroId: env.earnkaroId,
   });
   if (!rewritten.ok) {
     return { ok: false, error: rewritten.error };
@@ -198,7 +204,7 @@ export function verifyAffiliateDeepLink({ url, platform, preferAppDeepLink = tru
       ? env.cuelinksPid
       : rewritten.platform === 'flipkart'
       ? env.admitadCode
-      : env.meeshoCreatorId;
+      : resolveEffectiveMeeshoId({ meeshoCreatorId: env.meeshoCreatorId, earnkaroId: env.earnkaroId });
 
   const attribution = evaluateRewrittenAttribution(rewritten.platform, rewritten.affiliateUrl, expectedId);
   return {

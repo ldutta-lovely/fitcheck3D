@@ -113,6 +113,7 @@ export function createPartnerRouter({ store, env, requirePartner }) {
 
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Total-Count', String(result.total));
 
       if (format === 'csv') {
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
