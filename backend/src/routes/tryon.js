@@ -11,9 +11,19 @@ import { createTryonStorage } from '../services/storageService.js';
 import { createTryonProvider, getTryonProviderStatus } from '../services/tryonProvider.js';
 import { safeFetchWithRedirects } from '../utils/ssrfGuard.js';
 import { TRYON_OUTPUT_MIME_TYPES, validateAndReadRasterImage } from '../utils/imageValidator.js';
+import { hashIp } from '../utils/security.js';
 import { isPlainObject, isUuid, VALID_GENDERS, validateStandardHttpUrl } from '../utils/validators.js';
 
 const VALID_SLOTS = ['top', 'bottom', 'dress'];
+
+function resolveQuotaContext(req, env) {
+  const isAuthed = Boolean(req.user?.id);
+  const usageKey = isAuthed
+    ? `user:${req.user.id}`
+    : `ip:${hashIp(req.ip) || 'anon'}`;
+  const limit = isAuthed ? env.tryon.dailyUserQuota : env.tryon.dailyAnonQuota;
+  return { usageKey, limit };
+}
 
 export function resolveBodyBand({ bodyBand, bmi }) {
   const normalizedBand = typeof bodyBand === 'string' ? bodyBand.trim().toLowerCase() : bodyBand;
@@ -110,6 +120,27 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
 
   const authOpt = optionalAuth || ((_req, _res, next) => next());
 
+  router.get('/quota', authOpt, async (req, res, next) => {
+    try {
+      const { usageKey, limit } = resolveQuotaContext(req, env);
+      const usage = await store.getTryonUsage(usageKey);
+      const used = Number(usage?.requestCount || 0);
+      const spendInr = Number(usage?.spendInr || 0);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        usageKey,
+        limit,
+        used,
+        remaining: Math.max(0, limit - used),
+        spendInr,
+        dailySpendCapInr: env.tryon.dailySpendCapInr,
+        usageDate: usage?.usageDate || new Date().toISOString().slice(0, 10),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   router.post('/', authOpt, async (req, res, next) => {
     try {
       if (!isPlainObject(req.body)) {
@@ -129,9 +160,19 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         return res.status(422).json({ error: 'dress slot is only supported for female try-on', code: 'VALIDATION_ERROR' });
       }
 
-      if (req.body.bodyBand !== undefined && !BODY_BANDS.includes(req.body.bodyBand)) {
+      if (
+        req.body.bodyBand !== undefined &&
+        req.body.bodyBand !== null &&
+        !BODY_BANDS.includes(req.body.bodyBand)
+      ) {
         return res.status(422).json({
           error: `bodyBand must be one of: ${BODY_BANDS.join(', ')}`,
+          code: 'VALIDATION_ERROR',
+        });
+      }
+      if (req.body.refresh !== undefined && typeof req.body.refresh !== 'boolean') {
+        return res.status(422).json({
+          error: 'refresh must be a boolean',
           code: 'VALIDATION_ERROR',
         });
       }
@@ -159,6 +200,57 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
       }
 
       const providerStatus = provider.getStatus();
+      const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) : 'Garment Try-On';
+      const style = typeof req.body.style === 'string' ? req.body.style.trim().slice(0, 40) : slot;
+      const color = typeof req.body.color === 'string' ? req.body.color.trim().slice(0, 24) : '#c45531';
+      const modelImageUrl =
+        getBodyReference({
+          gender,
+          bodyBand,
+          referenceBaseUrl: env.tryon.referenceBaseUrl,
+        })?.modelImageUrl || `/api/tryon/references/${gender}/${bodyBand}/preview`;
+      const cacheKey = crypto
+        .createHash('sha256')
+        .update(`${gender}::${bodyBand}::${slot}::${productUrl}`)
+        .digest('hex');
+
+      const forceRefresh = req.body.refresh === true;
+      if (!forceRefresh) {
+        const cachedHit = await store.getTryonCache(cacheKey);
+        const canServeProvider =
+          cachedHit && (cachedHit.provider !== 'mock' || providerStatus.provider === 'mock');
+        if (canServeProvider) {
+          const assetCheck = await storage.getObject(cachedHit.storageKey);
+          if (assetCheck.ok) {
+            const cachedJob = await store.createTryonJob({
+              userId: req.user?.id ?? null,
+              provider: cachedHit.provider || providerStatus.provider,
+              status: 'completed',
+              gender,
+              bodyBand,
+              slot,
+              productUrl,
+              garmentImageUrl,
+              modelImageUrl,
+              resultImageUrl: cachedHit.resultImageUrl,
+              storageKey: cachedHit.storageKey,
+              costInr: 0,
+              latencyMs: 1,
+              cacheKey,
+              cached: true,
+              completedAt: new Date().toISOString(),
+            });
+            res.setHeader('X-Cache', 'HIT');
+            return res.status(200).json({
+              cached: true,
+              costInr: 0,
+              job: cachedJob,
+              pollUrl: `/api/tryon/${cachedJob.id}`,
+            });
+          }
+        }
+      }
+
       if (!providerStatus.configured) {
         return res.status(503).json({
           error: `Try-on provider '${providerStatus.provider}' is not configured`,
@@ -172,13 +264,30 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         });
       }
 
-      const title = typeof req.body.title === 'string' ? req.body.title.trim().slice(0, 120) : 'Garment Try-On';
-      const style = typeof req.body.style === 'string' ? req.body.style.trim().slice(0, 40) : slot;
-      const color = typeof req.body.color === 'string' ? req.body.color.trim().slice(0, 24) : '#c45531';
-      const cacheKey = crypto
-        .createHash('sha256')
-        .update(`${gender}::${bodyBand}::${slot}::${productUrl}`)
-        .digest('hex');
+      const { usageKey, limit } = resolveQuotaContext(req, env);
+      const quotaRes = await store.consumeTryonQuota({
+        usageKey,
+        dailyLimit: limit,
+        costInr: providerStatus.estimatedCostInr ?? 0,
+        dailySpendCapInr: env.tryon.dailySpendCapInr,
+      });
+      if (!quotaRes.allowed) {
+        const now = new Date();
+        const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+        const retryAfterSec = Math.max(60, Math.ceil((utcMidnight - now.getTime()) / 1000));
+        res.setHeader('Retry-After', String(retryAfterSec));
+        return res.status(429).json({
+          error:
+            quotaRes.reason === 'DAILY_SPEND_CAP_EXCEEDED'
+              ? 'Daily try-on spend cap reached; please try again tomorrow'
+              : `Daily try-on quota exceeded (${quotaRes.used}/${quotaRes.limit} used today)`,
+          code: 'QUOTA_EXCEEDED',
+          reason: quotaRes.reason,
+          used: quotaRes.used,
+          limit: quotaRes.limit,
+          remaining: quotaRes.remaining,
+        });
+      }
 
       const job = await store.createTryonJob({
         userId: req.user?.id ?? null,
@@ -189,12 +298,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         slot,
         productUrl,
         garmentImageUrl,
-        modelImageUrl:
-          getBodyReference({
-            gender,
-            bodyBand,
-            referenceBaseUrl: env.tryon.referenceBaseUrl,
-          })?.modelImageUrl || `/api/tryon/references/${gender}/${bodyBand}/preview`,
+        modelImageUrl,
         cacheKey,
       });
 
@@ -277,6 +381,17 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
             latencyMs: Date.now() - startedAt,
             completedAt: new Date().toISOString(),
           });
+          await store.upsertTryonCache({
+            cacheKey,
+            gender,
+            bodyBand,
+            slot,
+            productUrl,
+            resultImageUrl: stored.publicPath,
+            storageKey: stored.key,
+            provider: providerStatus.provider,
+            ttlMs: env.tryon.cacheTtlMs,
+          });
         } catch (bgErr) {
           await store.updateTryonJob(job.id, {
             status: 'failed',
@@ -287,7 +402,14 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         }
       });
 
+      res.setHeader('X-Cache', 'MISS');
       return res.status(202).json({
+        cached: false,
+        quota: {
+          used: quotaRes.used,
+          limit: quotaRes.limit,
+          remaining: quotaRes.remaining,
+        },
         job,
         pollUrl: `/api/tryon/${job.id}`,
       });

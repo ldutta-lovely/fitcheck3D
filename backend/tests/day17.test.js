@@ -146,6 +146,7 @@ test('POST /api/tryon validates remote VTON image MIME/signature/size and blocks
     STORAGE_MODE: 'memory',
     TRYON_PROVIDER: 'fashn',
     TRYON_API_KEY: 'test-fashn-key',
+    TRYON_DAILY_ANON_QUOTA: '5',
   });
   const app = createApp({ store, env, fetchImpl, skipDnsCheck: true });
   const server = app.listen(0);
