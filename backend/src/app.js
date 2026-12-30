@@ -5,6 +5,7 @@ import { getEnv } from './config/env.js';
 import { createStore } from './db/store.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
+import { createAdvisorRouter } from './routes/advisor.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAffiliateRouter } from './routes/affiliate.js';
 import { createCatalogRouter } from './routes/catalog.js';
@@ -210,6 +211,7 @@ export function createApp({
   app.use('/api/looks', createLooksRouter({ store: activeStore, requireAuth }));
   app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
   app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
+  app.use('/api/advisor', createAdvisorRouter({ store: activeStore, env }));
   app.use(
     '/api/tryon',
     createTryonRouter({
