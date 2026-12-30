@@ -139,10 +139,13 @@ function mapTryonJobRow(row) {
     resultImageUrl: row.result_image_url ?? null,
     storageKey: row.storage_key ?? null,
     costInr: Number(row.cost_inr || 0),
+    reservedCostInr: Number(row.reserved_cost_inr || 0),
+    usageKey: row.usage_key ?? null,
     latencyMs: row.latency_ms !== null ? Number(row.latency_ms) : null,
     errorMessage: row.error_message ?? null,
     cacheKey: row.cache_key ?? null,
     cached: Boolean(row.cached),
+    webhookReceivedAt: row.webhook_received_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at ?? null,
@@ -885,8 +888,9 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
         `INSERT INTO tryon_jobs (
           user_id, provider, provider_job_id, status, gender, body_band, slot,
           product_url, garment_image_url, model_image_url, result_image_url, storage_key,
-          cost_inr, latency_ms, error_message, cache_key, cached, completed_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+          cost_inr, reserved_cost_inr, usage_key, latency_ms, error_message, cache_key,
+          cached, webhook_received_at, completed_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
         RETURNING *`,
         [
           data.userId ?? null,
@@ -902,10 +906,13 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
           data.resultImageUrl ?? null,
           data.storageKey ?? null,
           data.costInr ?? 0,
+          data.reservedCostInr ?? 0,
+          data.usageKey ?? null,
           data.latencyMs ?? null,
           data.errorMessage ?? null,
           data.cacheKey ?? null,
           Boolean(data.cached),
+          data.webhookReceivedAt ?? null,
           data.completedAt ?? null,
         ]
       );
@@ -932,7 +939,8 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
             cost_inr = $6,
             latency_ms = $7,
             error_message = $8,
-            completed_at = $9,
+            webhook_received_at = $9,
+            completed_at = $10,
             updated_at = NOW()
           WHERE id = $1
           RETURNING *`,
@@ -945,6 +953,7 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
             m.costInr ?? 0,
             m.latencyMs ?? null,
             m.errorMessage ?? null,
+            m.webhookReceivedAt ?? null,
             m.completedAt ?? null,
           ]
         );
@@ -960,6 +969,18 @@ export function createPgStore(pool, healthCheckFn, closeFn) {
 
     async findTryonJobById(id) {
       const res = await pool.query(`SELECT * FROM tryon_jobs WHERE id = $1`, [id]);
+      return mapTryonJobRow(res.rows[0]);
+    },
+
+    async findTryonJobByProviderJobId(provider, providerJobId) {
+      if (!provider || !providerJobId) return null;
+      const res = await pool.query(
+        `SELECT * FROM tryon_jobs
+         WHERE provider = $1 AND provider_job_id = $2
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [provider, providerJobId]
+      );
       return mapTryonJobRow(res.rows[0]);
     },
 

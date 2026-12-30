@@ -71,6 +71,7 @@ export function getEnv(source = process.env) {
     tryon: {
       provider: tryonProvider,
       apiKey: (source.TRYON_API_KEY || '').trim(),
+      webhookSecret: (source.TRYON_WEBHOOK_SECRET || '').trim(),
       costPerRunInr: numOpt(source.TRYON_COST_PER_RUN_INR, 6, 0),
       maxCostInr: numOpt(source.TRYON_MAX_COST_INR, 15, 0),
       dailyUserQuota: Math.floor(numOpt(source.TRYON_DAILY_USER_QUOTA, 5, 1)),

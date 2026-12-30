@@ -90,6 +90,7 @@ export function getTryonProviderStatus(tryonConfig) {
     provider: meta.id,
     name: meta.name,
     configured,
+    webhookConfigured: Boolean(tryonConfig.webhookSecret),
     supportsAsync: meta.supportsAsync,
     estimatedCostInr,
     maxCostInr: tryonConfig.maxCostInr,
@@ -98,7 +99,7 @@ export function getTryonProviderStatus(tryonConfig) {
   };
 }
 
-function extractOutputUrl(data) {
+export function extractOutputUrl(data) {
   if (!data || typeof data !== 'object') return null;
   const fromOutput = Array.isArray(data.output) ? data.output[0] : data.output;
   if (typeof fromOutput === 'string' && fromOutput.trim()) return fromOutput.trim();
@@ -111,9 +112,34 @@ function extractOutputUrl(data) {
   return null;
 }
 
-function isTerminalFailureStatus(rawStatus) {
-  const s = String(rawStatus || '').toLowerCase();
+export function isTerminalFailureStatus(rawStatus) {
+  const s = String(rawStatus || '').trim().toLowerCase();
   return s === 'failed' || s === 'canceled' || s === 'cancelled' || s === 'error';
+}
+
+export function verifyTryonWebhookSignature({ rawBody, signatureHeader, secret }) {
+  if (!secret || typeof secret !== 'string' || !secret.trim()) {
+    return { ok: false, reason: 'SECRET_NOT_CONFIGURED' };
+  }
+  if (!signatureHeader || typeof signatureHeader !== 'string') {
+    return { ok: false, reason: 'MISSING_SIGNATURE' };
+  }
+  const trimmed = signatureHeader.trim();
+  const hex = trimmed.toLowerCase().startsWith('sha256=')
+    ? trimmed.slice(7).trim()
+    : trimmed;
+  if (!/^[0-9a-f]{64}$/i.test(hex)) {
+    return { ok: false, reason: 'INVALID_SIGNATURE' };
+  }
+  const payloadBuf = Buffer.isBuffer(rawBody)
+    ? rawBody
+    : Buffer.from(String(rawBody || ''), 'utf8');
+  const expectedDigest = crypto.createHmac('sha256', secret).update(payloadBuf).digest();
+  const providedDigest = Buffer.from(hex, 'hex');
+  if (providedDigest.length !== expectedDigest.length || !crypto.timingSafeEqual(providedDigest, expectedDigest)) {
+    return { ok: false, reason: 'INVALID_SIGNATURE' };
+  }
+  return { ok: true };
 }
 
 function abortableDelay(ms, signal) {

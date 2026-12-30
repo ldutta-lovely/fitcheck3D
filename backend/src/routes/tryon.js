@@ -8,7 +8,14 @@ import {
 } from '../../data/bodyReferences.js';
 import { canonicalizeProductUrl } from '../services/metadataExtractor.js';
 import { createTryonStorage } from '../services/storageService.js';
-import { createTryonProvider, getTryonProviderStatus } from '../services/tryonProvider.js';
+import {
+  createTryonProvider,
+  extractOutputUrl,
+  getTryonProviderStatus,
+  isTerminalFailureStatus,
+  TRYON_PROVIDERS,
+  verifyTryonWebhookSignature,
+} from '../services/tryonProvider.js';
 import { safeFetchWithRedirects } from '../utils/ssrfGuard.js';
 import { buildCdnAssetUrl, sendCachedAsset } from '../utils/cdnHeaders.js';
 import { TRYON_OUTPUT_MIME_TYPES, validateAndReadRasterImage } from '../utils/imageValidator.js';
@@ -16,6 +23,12 @@ import { hashIp } from '../utils/security.js';
 import { isPlainObject, isUuid, VALID_GENDERS, validateStandardHttpUrl } from '../utils/validators.js';
 
 const VALID_SLOTS = ['top', 'bottom', 'dress'];
+
+function sanitizeTryonJob(job) {
+  if (!job || typeof job !== 'object') return job;
+  const { usageKey: _u, reservedCostInr: _r, ...publicJob } = job;
+  return publicJob;
+}
 
 export function buildTryonCacheKey({
   gender,
@@ -69,6 +82,97 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
     pollIntervalMs: env.nodeEnv === 'test' ? 15 : 250,
   });
   const inFlightJobs = new Map();
+  const processingWebhooks = new Set();
+
+  async function downloadValidatedRemoteOutput(remoteOutputUrl) {
+    const urlCheck = validateStandardHttpUrl(remoteOutputUrl);
+    if (!urlCheck.ok) {
+      return { ok: false, error: `Invalid remote output URL: ${urlCheck.error}` };
+    }
+    const dl = await safeFetchWithRedirects(urlCheck.url, {
+      fetchImpl,
+      lookupFn,
+      skipDnsCheck: skipDnsCheck ?? (env.nodeEnv === 'test' && !lookupFn),
+      timeoutMs: 8000,
+      maxRedirects: 2,
+    });
+    if (!dl.ok || !dl.response?.ok) {
+      return { ok: false, error: 'Failed to download generated try-on output safely' };
+    }
+    const validated = await validateAndReadRasterImage(dl.response, {
+      maxBytes: 8 * 1024 * 1024,
+      allowedMimeTypes: TRYON_OUTPUT_MIME_TYPES,
+    });
+    if (!validated.ok) {
+      return { ok: false, error: validated.error };
+    }
+    return {
+      ok: true,
+      buffer: validated.buffer,
+      mimeType: validated.mimeType,
+      ext: validated.ext,
+    };
+  }
+
+  async function persistCompletedJobOutput({
+    job,
+    outputBuffer,
+    mimeType,
+    ext,
+    providerId,
+    providerJobId,
+    costInr,
+    latencyMs,
+    webhookReceivedAt = null,
+  }) {
+    const key = `tryon_${job.id.replace(/-/g, '')}.${ext}`;
+    const stored = await storage.putObject({ key, buffer: outputBuffer, mimeType });
+    const publicResultUrl = buildCdnAssetUrl(stored.publicPath, env.cdnAssetBaseUrl);
+    const completedAt = new Date().toISOString();
+
+    const updated = await store.updateTryonJob(job.id, {
+      status: 'completed',
+      providerJobId: providerJobId ?? job.providerJobId ?? null,
+      resultImageUrl: publicResultUrl,
+      storageKey: stored.key,
+      costInr: costInr ?? job.costInr ?? 0,
+      latencyMs,
+      webhookReceivedAt: webhookReceivedAt ?? job.webhookReceivedAt ?? null,
+      completedAt,
+    });
+
+    if (job.cacheKey) {
+      await store.upsertTryonCache({
+        cacheKey: job.cacheKey,
+        gender: job.gender,
+        bodyBand: job.bodyBand,
+        slot: job.slot,
+        productUrl: job.productUrl,
+        resultImageUrl: publicResultUrl,
+        storageKey: stored.key,
+        provider: providerId,
+        ttlMs: env.tryon.cacheTtlMs,
+      });
+    }
+
+    return updated;
+  }
+
+  async function markJobFailedAndRefund({ job, errorMessage, providerJobId = null, latencyMs = null, webhookReceivedAt = null }) {
+    const updated = await store.updateTryonJob(job.id, {
+      status: 'failed',
+      ...(providerJobId ? { providerJobId } : {}),
+      errorMessage,
+      latencyMs,
+      ...(webhookReceivedAt ? { webhookReceivedAt } : {}),
+      completedAt: new Date().toISOString(),
+    });
+    if (job.usageKey && typeof store.refundTryonQuota === 'function') {
+      const refundCost = Number(job.reservedCostInr ?? job.costInr ?? 0);
+      await store.refundTryonQuota({ usageKey: job.usageKey, costInr: refundCost });
+    }
+    return updated;
+  }
 
   router.get('/providers', (_req, res) => {
     const status = getTryonProviderStatus(env.tryon);
@@ -162,6 +266,182 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         dailySpendCapInr: env.tryon.dailySpendCapInr,
         usageDate: usage?.usageDate || new Date().toISOString().slice(0, 10),
       });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post('/webhook/:provider', async (req, res, next) => {
+    try {
+      const providerId = String(req.params.provider || '').trim().toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(TRYON_PROVIDERS, providerId)) {
+        return res.status(400).json({
+          error: `Unsupported webhook try-on provider '${providerId}'`,
+          code: 'VALIDATION_ERROR',
+        });
+      }
+
+      if (!env.tryon?.webhookSecret) {
+        return res.status(503).json({
+          error: 'Try-on webhook verification is not configured (TRYON_WEBHOOK_SECRET missing)',
+          code: 'SERVICE_UNAVAILABLE',
+        });
+      }
+
+      const sigHeader = req.get('X-Webhook-Signature') || req.get('X-Tryon-Signature');
+      const sigCheck = verifyTryonWebhookSignature({
+        rawBody: Buffer.isBuffer(req.rawBody) ? req.rawBody : Buffer.alloc(0),
+        signatureHeader: sigHeader,
+        secret: env.tryon.webhookSecret,
+      });
+      if (!sigCheck.ok) {
+        return res.status(401).json({
+          error: 'Invalid or missing webhook HMAC signature',
+          code: 'UNAUTHORIZED',
+        });
+      }
+
+      if (!isPlainObject(req.body)) {
+        return res.status(400).json({
+          error: 'Webhook payload must be a JSON object',
+          code: 'VALIDATION_ERROR',
+        });
+      }
+
+      const rawProviderJobId =
+        req.body.providerJobId ?? req.body.id ?? req.body.request_id ?? req.body.prediction_id;
+      const providerJobId =
+        typeof rawProviderJobId === 'string' && rawProviderJobId.trim()
+          ? rawProviderJobId.trim().slice(0, 160)
+          : null;
+      const jobId = typeof req.body.jobId === 'string' && isUuid(req.body.jobId) ? req.body.jobId : null;
+
+      if (!providerJobId && !jobId) {
+        return res.status(400).json({
+          error: 'Webhook payload must include a valid providerJobId/id or jobId',
+          code: 'VALIDATION_ERROR',
+        });
+      }
+
+      let job = providerJobId && store.findTryonJobByProviderJobId
+        ? await store.findTryonJobByProviderJobId(providerId, providerJobId)
+        : null;
+      if (!job && jobId) {
+        const candidate = await store.findTryonJobById(jobId);
+        if (
+          candidate &&
+          candidate.provider === providerId &&
+          (!candidate.providerJobId || !providerJobId || candidate.providerJobId === providerJobId)
+        ) {
+          job = candidate;
+        }
+      }
+
+      if (!job) {
+        return res.status(404).json({
+          error: 'Matching try-on job not found for provider',
+          code: 'NOT_FOUND',
+        });
+      }
+
+      if (job.status === 'completed' || job.status === 'failed' || processingWebhooks.has(job.id)) {
+        return res.status(200).json({
+          received: true,
+          idempotent: true,
+          job: sanitizeTryonJob(job),
+        });
+      }
+
+      processingWebhooks.add(job.id);
+      try {
+        const nowIso = new Date().toISOString();
+        const rawStatus = String(req.body.status || '').trim().toLowerCase();
+        const elapsedMs = job.createdAt ? Math.max(0, Date.now() - new Date(job.createdAt).getTime()) : null;
+
+        if (rawStatus === 'processing' || rawStatus === 'starting' || rawStatus === 'queued' || rawStatus === 'in_progress') {
+          const updated = await store.updateTryonJob(job.id, {
+            status: 'processing',
+            providerJobId: providerJobId ?? job.providerJobId ?? null,
+            webhookReceivedAt: nowIso,
+          });
+          return res.status(200).json({
+            received: true,
+            idempotent: false,
+            job: sanitizeTryonJob(updated),
+          });
+        }
+
+        if (isTerminalFailureStatus(rawStatus)) {
+          const errorMsg =
+            typeof req.body.error === 'string' && req.body.error.trim()
+              ? req.body.error.trim().slice(0, 300)
+              : 'Try-on provider reported failure via webhook';
+          const updated = await markJobFailedAndRefund({
+            job,
+            errorMessage: errorMsg,
+            providerJobId: providerJobId ?? job.providerJobId ?? null,
+            latencyMs: elapsedMs,
+            webhookReceivedAt: nowIso,
+          });
+          return res.status(200).json({
+            received: true,
+            refunded: Boolean(job.usageKey),
+            job: sanitizeTryonJob(updated),
+          });
+        }
+
+        if (rawStatus === 'completed' || rawStatus === 'succeeded' || rawStatus === 'done') {
+          const remoteOutputUrl = extractOutputUrl(req.body);
+          const dlRes = await downloadValidatedRemoteOutput(remoteOutputUrl);
+          if (!dlRes.ok) {
+            await markJobFailedAndRefund({
+              job,
+              errorMessage: dlRes.error,
+              providerJobId: providerJobId ?? job.providerJobId ?? null,
+              latencyMs: elapsedMs,
+              webhookReceivedAt: nowIso,
+            });
+            return res.status(422).json({
+              error: dlRes.error,
+              code: 'INVALID_MEDIA',
+            });
+          }
+
+          const hasExplicitCost =
+            req.body.costInr !== undefined &&
+            req.body.costInr !== null &&
+            typeof req.body.costInr !== 'boolean' &&
+            String(req.body.costInr).trim() !== '';
+          const parsedBodyCost = hasExplicitCost ? Number(req.body.costInr) : NaN;
+          const updated = await persistCompletedJobOutput({
+            job,
+            outputBuffer: dlRes.buffer,
+            mimeType: dlRes.mimeType,
+            ext: dlRes.ext,
+            providerId,
+            providerJobId: providerJobId ?? job.providerJobId ?? null,
+            costInr:
+              Number.isFinite(parsedBodyCost) && parsedBodyCost >= 0
+                ? parsedBodyCost
+                : Number(job.reservedCostInr || env.tryon.costPerRunInr || 0),
+            latencyMs: elapsedMs,
+            webhookReceivedAt: nowIso,
+          });
+
+          return res.status(200).json({
+            received: true,
+            idempotent: false,
+            job: sanitizeTryonJob(updated),
+          });
+        }
+
+        return res.status(400).json({
+          error: `Unsupported webhook status '${req.body.status || ''}'`,
+          code: 'VALIDATION_ERROR',
+        });
+      } finally {
+        processingWebhooks.delete(job.id);
+      }
     } catch (err) {
       return next(err);
     }
@@ -269,7 +549,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
             return res.status(202).json({
               cached: false,
               deduplicated: true,
-              job: latest,
+              job: sanitizeTryonJob(latest),
               pollUrl: `/api/tryon/${latest.id}`,
             });
           }
@@ -326,7 +606,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
               return res.status(200).json({
                 cached: true,
                 costInr: 0,
-                job: cachedJob,
+                job: sanitizeTryonJob(cachedJob),
                 pollUrl: `/api/tryon/${cachedJob.id}`,
               });
             }
@@ -385,6 +665,8 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
           productUrl,
           garmentImageUrl,
           modelImageUrl,
+          reservedCostInr: chargedCost,
+          usageKey,
           cacheKey,
         });
 
@@ -396,18 +678,13 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
         }
 
         const startedAt = Date.now();
-        const failJobAndRefund = async (errorMessage, providerJobId = null) => {
-          await store.updateTryonJob(job.id, {
-            status: 'failed',
-            ...(providerJobId ? { providerJobId } : {}),
+        const failJobAndRefund = async (errorMessage, providerJobId = null) =>
+          markJobFailedAndRefund({
+            job,
             errorMessage,
+            providerJobId,
             latencyMs: Date.now() - startedAt,
-            completedAt: new Date().toISOString(),
           });
-          if (typeof store.refundTryonQuota === 'function') {
-            await store.refundTryonQuota({ usageKey, costInr: chargedCost });
-          }
-        };
 
         setImmediate(async () => {
           try {
@@ -434,31 +711,14 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
             let ext = submitRes.ext || 'png';
 
             if (!outBuf && submitRes.remoteOutputUrl) {
-              const dl = await safeFetchWithRedirects(submitRes.remoteOutputUrl, {
-                fetchImpl,
-                lookupFn,
-                skipDnsCheck: skipDnsCheck ?? (env.nodeEnv === 'test' && !lookupFn),
-                timeoutMs: 8000,
-                maxRedirects: 2,
-              });
-              if (!dl.ok || !dl.response?.ok) {
-                await failJobAndRefund(
-                  'Failed to download generated try-on output safely',
-                  submitRes.providerJobId
-                );
+              const dlRes = await downloadValidatedRemoteOutput(submitRes.remoteOutputUrl);
+              if (!dlRes.ok) {
+                await failJobAndRefund(dlRes.error, submitRes.providerJobId);
                 return;
               }
-              const validated = await validateAndReadRasterImage(dl.response, {
-                maxBytes: 8 * 1024 * 1024,
-                allowedMimeTypes: TRYON_OUTPUT_MIME_TYPES,
-              });
-              if (!validated.ok) {
-                await failJobAndRefund(validated.error, submitRes.providerJobId);
-                return;
-              }
-              outBuf = validated.buffer;
-              mimeType = validated.mimeType;
-              ext = validated.ext;
+              outBuf = dlRes.buffer;
+              mimeType = dlRes.mimeType;
+              ext = dlRes.ext;
             }
 
             if (!outBuf || outBuf.length === 0) {
@@ -469,29 +729,15 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
               return;
             }
 
-            const key = `tryon_${job.id.replace(/-/g, '')}.${ext}`;
-            const stored = await storage.putObject({ key, buffer: outBuf, mimeType });
-
-            const publicResultUrl = buildCdnAssetUrl(stored.publicPath, env.cdnAssetBaseUrl);
-            await store.updateTryonJob(job.id, {
-              status: 'completed',
+            await persistCompletedJobOutput({
+              job,
+              outputBuffer: outBuf,
+              mimeType,
+              ext,
+              providerId: providerStatus.provider,
               providerJobId: submitRes.providerJobId,
-              resultImageUrl: publicResultUrl,
-              storageKey: stored.key,
               costInr: submitRes.costInr ?? 0,
               latencyMs: Date.now() - startedAt,
-              completedAt: new Date().toISOString(),
-            });
-            await store.upsertTryonCache({
-              cacheKey,
-              gender,
-              bodyBand,
-              slot,
-              productUrl,
-              resultImageUrl: publicResultUrl,
-              storageKey: stored.key,
-              provider: providerStatus.provider,
-              ttlMs: env.tryon.cacheTtlMs,
             });
           } catch (bgErr) {
             await failJobAndRefund(bgErr?.message || 'Unexpected try-on worker failure');
@@ -510,7 +756,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
             limit: quotaRes.limit,
             remaining: quotaRes.remaining,
           },
-          job,
+          job: sanitizeTryonJob(job),
           pollUrl: `/api/tryon/${job.id}`,
         });
       } catch (innerErr) {
@@ -531,7 +777,7 @@ export function createTryonRouter({ store, env, fetchImpl, lookupFn, skipDnsChec
       if (!job || (job.userId && req.user?.id !== job.userId)) {
         return res.status(404).json({ error: 'Try-on job not found', code: 'NOT_FOUND' });
       }
-      return res.status(200).json({ job });
+      return res.status(200).json({ job: sanitizeTryonJob(job) });
     } catch (err) {
       return next(err);
     }

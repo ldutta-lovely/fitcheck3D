@@ -61,11 +61,20 @@ export function createApp({
         return callback(null, false);
       },
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Partner-Key'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Partner-Key', 'X-Webhook-Signature', 'X-Tryon-Signature'],
       credentials: !hasWildcardOrigin,
     })
   );
-  app.use(express.json({ limit: '256kb' }));
+  app.use(
+    express.json({
+      limit: '256kb',
+      verify: (req, _res, buf) => {
+        if (buf && buf.length > 0) {
+          req.rawBody = buf;
+        }
+      },
+    })
+  );
 
   const hasNullByte = (value, depth = 0) => {
     if (depth > 10 || value === null || value === undefined) return false;

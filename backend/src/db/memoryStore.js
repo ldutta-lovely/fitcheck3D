@@ -517,10 +517,13 @@ export function createMemoryStore() {
         resultImageUrl: data.resultImageUrl ?? null,
         storageKey: data.storageKey ?? null,
         costInr: data.costInr ?? 0,
+        reservedCostInr: data.reservedCostInr ?? 0,
+        usageKey: data.usageKey ?? null,
         latencyMs: data.latencyMs ?? null,
         errorMessage: data.errorMessage ?? null,
         cacheKey: data.cacheKey ?? null,
         cached: Boolean(data.cached),
+        webhookReceivedAt: data.webhookReceivedAt ?? null,
         createdAt: now,
         updatedAt: now,
         completedAt: data.completedAt ?? null,
@@ -548,6 +551,17 @@ export function createMemoryStore() {
     async findTryonJobById(id) {
       const found = tryonJobs.get(id);
       return found ? clone(found) : null;
+    },
+
+    async findTryonJobByProviderJobId(provider, providerJobId) {
+      if (!provider || !providerJobId) return null;
+      let match = null;
+      for (const job of tryonJobs.values()) {
+        if (job.provider === provider && job.providerJobId === providerJobId) {
+          match = job;
+        }
+      }
+      return match ? clone(match) : null;
     },
 
     async getTryonCache(cacheKey) {
