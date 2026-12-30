@@ -413,6 +413,18 @@ export default function App() {
 
   const heightLabel = cmToFeetInches(heightCm).label;
 
+  const drawerClose = (
+    <button
+      type="button"
+      onClick={() => setMobileDrawer(null)}
+      aria-label="Close drawer"
+      data-initial-focus
+      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#e5ded2] bg-[#fdfcfa]"
+    >
+      <X aria-hidden="true" className="h-5 w-5" />
+    </button>
+  );
+
   return (
     <div
       className={`flex min-h-screen flex-col bg-[#f5f2ec] text-[#1a1917] ${
@@ -684,7 +696,7 @@ export default function App() {
             <button
               onClick={(event) => openMobileDrawer('outfit', event)}
               aria-haspopup="dialog"
-              className="rounded-xl bg-[#c45531] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              className="min-h-11 shrink-0 rounded-xl bg-[#c45531] px-4 py-2 text-xs font-bold text-white cursor-pointer"
             >
               Shop Look
             </button>
@@ -731,19 +743,8 @@ export default function App() {
           onDismiss={() => setMobileDrawer(null)}
         >
           <div
-            className="studio-mobile-drawer relative flex w-full flex-col rounded-t-3xl bg-[#f5f2ec] px-3 pt-2 shadow-2xl"
+            className="studio-mobile-drawer relative flex w-full flex-col rounded-t-3xl bg-[#f5f2ec] px-2 pt-2 shadow-2xl"
           >
-            <div className="mb-2 flex shrink-0 justify-end">
-              <button
-                type="button"
-                onClick={() => setMobileDrawer(null)}
-                aria-label="Close drawer"
-                data-initial-focus
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#fdfcfa] shadow-sm"
-              >
-                <X aria-hidden="true" className="h-5 w-5" />
-              </button>
-            </div>
             <div className="min-h-0 flex-1">
               {mobileDrawer === 'body' ? (
                 <BodyPanel
@@ -760,6 +761,7 @@ export default function App() {
                   onSkinToneChange={setSkinToneId}
                   onCustomMeasurementsChange={setCustomMeasurements}
                   onResetBody={handleResetBody}
+                  headerAction={drawerClose}
                   avatarInfo={avatarInfo}
                   onUploadGlb={handleUploadGlb}
                   onClearGlb={handleClearGlb}
@@ -775,6 +777,7 @@ export default function App() {
                   fitPref={fitPref}
                   partnerConfig={partnerConfig}
                   savedLooks={savedLooks}
+                  headerAction={drawerClose}
                   onOutfitModeChange={setActiveOutfitMode}
                   onFitPrefChange={setFitPref}
                   onCustomizeItem={handleCustomizeItem}

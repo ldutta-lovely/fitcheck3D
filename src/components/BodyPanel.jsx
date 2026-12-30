@@ -2,6 +2,11 @@ import { useId, useState } from 'react';
 import { ChevronDown, Info, RotateCcw, Ruler, Upload } from 'lucide-react';
 import { BODY_SHAPES, HEIGHT_OPTIONS_CM, SKIN_TONES } from '../types/schema';
 import { cmToFeetInches, kgToLbs } from '../utils/bodyMath';
+import MeasurementNumberInput from './MeasurementNumberInput';
+import MeasurementSlider from './MeasurementSlider';
+
+const MIN_WEIGHT_KG = 35;
+const MAX_WEIGHT_KG = 150;
 
 export default function BodyPanel({
   gender,
@@ -17,6 +22,7 @@ export default function BodyPanel({
   onSkinToneChange,
   onCustomMeasurementsChange,
   onResetBody,
+  headerAction,
   avatarInfo = null,
   onUploadGlb = null,
   onClearGlb = null,
@@ -28,30 +34,27 @@ export default function BodyPanel({
   const hLabel = cmToFeetInches(heightCm);
   const bmiBand = metrics.bmiBand;
 
-  const weightDisplay = unit === 'ft_lbs' ? kgToLbs(weightKg) : weightKg;
+  const usePounds = unit === 'ft_lbs';
+  const displayWeight = (kg) => usePounds ? kgToLbs(kg) : kg;
+  const weightUnit = usePounds ? 'lbs' : 'kg';
+  const weightLabel = usePounds ? 'Weight in pounds' : 'Weight in kilograms';
 
-  const handleWeightInput = (e) => {
-    const raw = parseFloat(e.target.value);
-    if (Number.isNaN(raw)) return;
-    if (unit === 'ft_lbs') {
-      const kg = Math.round(raw / 2.20462);
-      onWeightChange(Math.max(35, Math.min(150, kg)));
-    } else {
-      onWeightChange(Math.max(35, Math.min(150, Math.round(raw))));
-    }
-  };
+  function commitWeight(enteredWeight) {
+    const kg = usePounds ? enteredWeight / 2.20462 : enteredWeight;
+    onWeightChange(Math.max(MIN_WEIGHT_KG, Math.min(MAX_WEIGHT_KG, Math.round(kg))));
+  }
 
   return (
     <aside className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#e5ded2] bg-[#fdfcfa]/95 shadow-sm">
-      <div className="flex shrink-0 items-center justify-between border-b border-[#ece6dc] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Ruler aria-hidden="true" className="h-4 w-4 text-[#c45531]" />
-          <h2 className="text-sm font-bold tracking-tight text-[#1a1917]">Your Body Profile</h2>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#ece6dc] px-4 py-3 max-lg:px-3 max-lg:py-1.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <Ruler aria-hidden="true" className="h-4 w-4 shrink-0 text-[#c45531]" />
+          <h2 className="text-sm font-bold leading-tight tracking-tight text-[#1a1917]">Your Body Profile</h2>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             onClick={() => setUnit(unit === 'ft_kg' ? 'cm_kg' : unit === 'cm_kg' ? 'ft_lbs' : 'ft_kg')}
-            className="rounded-md border border-[#e5ded2] bg-[#f4efe7] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#5b554c] hover:text-[#1a1917] cursor-pointer"
+            className="rounded-md border border-[#e5ded2] bg-[#f4efe7] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#5b554c] hover:text-[#1a1917] cursor-pointer max-lg:min-h-11"
             title="Switch height/weight units"
           >
             {unit === 'ft_kg' ? 'ft / kg' : unit === 'cm_kg' ? 'cm / kg' : 'ft / lbs'}
@@ -59,11 +62,12 @@ export default function BodyPanel({
           <button
             onClick={onResetBody}
             aria-label="Reset measurements"
-            className="rounded-md p-1 text-[#7a7369] hover:bg-[#f4efe7] hover:text-[#1a1917] cursor-pointer"
+            className="inline-flex items-center justify-center rounded-md p-1 text-[#7a7369] hover:bg-[#f4efe7] hover:text-[#1a1917] cursor-pointer max-lg:h-11 max-lg:w-11"
             title="Reset measurements"
           >
             <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
           </button>
+          {headerAction}
         </div>
       </div>
 
@@ -97,15 +101,13 @@ export default function BodyPanel({
             ))}
           </select>
 
-          <input
-            type="range"
-            aria-label="Height in centimeters"
+          <MeasurementSlider
+            label="Height in centimeters"
+            valueText={unit === 'cm_kg' ? `${heightCm} cm` : hLabel.label}
             min={122}
             max={198}
-            step={1}
             value={heightCm}
-            onChange={(e) => onHeightChange(Number(e.target.value))}
-            className="studio-slider"
+            onChange={onHeightChange}
           />
           <div className="mt-1 flex justify-between text-[10px] text-[#8a8277]">
             <span>{unit === 'cm_kg' ? '122 cm' : "4'0\""}</span>
@@ -121,36 +123,33 @@ export default function BodyPanel({
               Weight
             </label>
             <div className="flex items-center gap-1.5">
-              <input
+              <MeasurementNumberInput
                 id={`${panelId}-weight-input`}
-                aria-label={unit === 'ft_lbs' ? 'Weight in pounds' : 'Weight in kilograms'}
-                type="number"
-                min={unit === 'ft_lbs' ? 77 : 35}
-                max={unit === 'ft_lbs' ? 330 : 150}
-                value={weightDisplay}
-                onChange={handleWeightInput}
+                label={weightLabel}
+                min={displayWeight(MIN_WEIGHT_KG)}
+                max={displayWeight(MAX_WEIGHT_KG)}
+                value={displayWeight(weightKg)}
+                onCommit={commitWeight}
                 className="w-16 rounded-lg border border-[#dfd8cc] bg-[#faf7f2] px-2 py-1 text-right text-xs font-bold text-[#1a1917] outline-none focus:border-[#c45531] max-lg:min-h-11 max-lg:text-base"
               />
               <span className="text-xs font-medium text-[#7a7369]">
-                {unit === 'ft_lbs' ? 'lbs' : 'kg'}
+                {weightUnit}
               </span>
             </div>
           </div>
 
-          <input
-            type="range"
-            aria-label="Weight in kilograms"
-            min={35}
-            max={150}
-            step={1}
+          <MeasurementSlider
+            label={weightLabel}
+            valueText={`${displayWeight(weightKg)} ${weightUnit}`}
+            min={MIN_WEIGHT_KG}
+            max={MAX_WEIGHT_KG}
             value={weightKg}
-            onChange={(e) => onWeightChange(Number(e.target.value))}
-            className="studio-slider"
+            onChange={onWeightChange}
           />
           <div className="mt-1 flex justify-between text-[10px] text-[#8a8277]">
-            <span>{unit === 'ft_lbs' ? '77 lbs' : '35 kg'}</span>
-            <span>{unit === 'ft_lbs' ? '176 lbs' : '80 kg'}</span>
-            <span>{unit === 'ft_lbs' ? '330 lbs' : '150 kg'}</span>
+            <span>{displayWeight(MIN_WEIGHT_KG)} {weightUnit}</span>
+            <span>{Math.round(displayWeight((MIN_WEIGHT_KG + MAX_WEIGHT_KG) / 2))} {weightUnit}</span>
+            <span>{displayWeight(MAX_WEIGHT_KG)} {weightUnit}</span>
           </div>
         </section>
 
@@ -280,7 +279,7 @@ export default function BodyPanel({
               type="button"
               onClick={() => setShowFineTune((v) => !v)}
               aria-expanded={showFineTune}
-              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#c45531] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#c45531] hover:underline cursor-pointer max-lg:min-h-11"
             >
               {showFineTune ? 'Done' : 'Fine-tune'}
               <ChevronDown aria-hidden="true" className={`h-3 w-3 transition-transform ${showFineTune ? 'rotate-180' : ''}`} />
@@ -305,22 +304,19 @@ export default function BodyPanel({
                 >
                   <span className="text-[11px] text-[#6e6961]">{row.label}</span>
                   {canEdit ? (
-                    <input
-                      type="number"
-                      aria-label={`${row.label} measurement in ${isCm ? 'cm' : 'inches'}`}
+                    <MeasurementNumberInput
+                      label={`${row.label} measurement in ${isCm ? 'cm' : 'inches'}`}
                       value={isCm ? row.cmVal : row.inVal}
                       min={isCm ? row.minCm : Math.round(row.minCm / 2.54)}
                       max={isCm ? row.maxCm : Math.round(row.maxCm / 2.54)}
-                      onChange={(e) => {
-                        const raw = parseFloat(e.target.value);
-                        if (Number.isNaN(raw)) return;
+                      onCommit={(raw) => {
                         const cm = isCm ? Math.round(raw) : Math.round(raw * 2.54);
                         onCustomMeasurementsChange?.({
                           ...(customMeasurements || {}),
                           [row.key]: Math.max(row.minCm, Math.min(row.maxCm, cm)),
                         });
                       }}
-                      className="w-14 rounded border border-[#dfd8cc] bg-[#faf7f2] px-1.5 py-0.5 text-right text-[11px] font-bold text-[#1a1917] outline-none focus:border-[#c45531]"
+                      className="w-14 rounded border border-[#dfd8cc] bg-[#faf7f2] px-1.5 py-0.5 text-right text-[11px] font-bold text-[#1a1917] outline-none focus:border-[#c45531] max-lg:min-h-11 max-lg:w-16 max-lg:text-base"
                     />
                   ) : (
                     <span className="font-bold text-[#1a1917]">

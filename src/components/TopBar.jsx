@@ -16,20 +16,20 @@ export default function TopBar({
   ];
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-[#e5ded2] bg-[#fdfcfa]/90 px-4 backdrop-blur-md lg:px-6">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-[#e5ded2] bg-[#fdfcfa]/90 px-3 backdrop-blur-md sm:px-4 lg:px-6">
       {/* Brand */}
       <button
         onClick={() => onViewChange('studio')}
-        className="flex items-center gap-2.5 text-left group cursor-pointer"
+        className="flex items-center gap-1.5 text-left group cursor-pointer sm:gap-2.5"
       >
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a1917] text-[#fdfcfa] shadow-sm transition-transform group-hover:scale-105">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#1a1917] text-[#fdfcfa] shadow-sm transition-transform group-hover:scale-105 sm:h-9 sm:w-9">
           <Sparkles aria-hidden="true" className="h-4.5 w-4.5" />
         </div>
         <div>
-          <div className="font-display text-xl leading-none tracking-tight text-[#1a1917]">
+          <div className="font-display whitespace-nowrap text-xl leading-none tracking-tight text-[#1a1917]">
             FitCheck <span className="text-[#c45531]">3D</span>
           </div>
-          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7a7369]">
+          <div className="mt-0.5 hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7a7369] min-[390px]:block">
             Real-Body Try-On
           </div>
         </div>
@@ -59,7 +59,7 @@ export default function TopBar({
       </nav>
 
       {/* Right controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {/* Gender toggle */}
         <div className="flex items-center rounded-full border border-[#e5ded2] bg-[#f4efe7] p-0.5">
           {['female', 'male'].map((g) => {

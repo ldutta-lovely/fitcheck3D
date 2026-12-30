@@ -67,9 +67,9 @@ input[type='range'].studio-slider::-moz-range-thumb {
 
 /* Mobile drawer layout and touch controls */
 @media (width < 64rem) {
-  html:has(.studio-drawer-overlay),
-  body:has(.studio-drawer-overlay) {
-    overflow: hidden;
+  .fitcheck-dialog.studio-drawer-overlay {
+    height: 100dvh;
+    overflow: clip;
   }
 
   .studio-mobile-drawer {
@@ -80,28 +80,40 @@ input[type='range'].studio-slider::-moz-range-thumb {
 
   .studio-mobile-drawer .panel-scroll {
     overscroll-behavior-y: contain;
+    touch-action: pan-y pinch-zoom;
+    scroll-padding-block: 0.75rem;
+  }
+
+  .studio-mobile-drawer .studio-slider-hitbox {
+    --studio-slider-thumb-size: 26px;
+    touch-action: pan-y pinch-zoom;
   }
 
   .studio-mobile-drawer input[type='range'].studio-slider {
     display: block;
     height: 44px;
     background: linear-gradient(#e2dbd0, #e2dbd0) center / 100% 5px no-repeat;
-    touch-action: pan-y pinch-zoom;
   }
 
   .studio-mobile-drawer input[type='range'].studio-slider::-webkit-slider-thumb {
-    width: 26px;
-    height: 26px;
+    width: var(--studio-slider-thumb-size);
+    height: var(--studio-slider-thumb-size);
   }
 
   .studio-mobile-drawer input[type='range'].studio-slider::-moz-range-thumb {
-    width: 26px;
-    height: 26px;
+    width: var(--studio-slider-thumb-size);
+    height: var(--studio-slider-thumb-size);
   }
 
   .studio-mobile-drawer input[type='range'].studio-slider:focus-visible {
     outline: 2px solid #c45531;
     outline-offset: 2px;
+  }
+}
+
+@media (width < 64rem) and (pointer: coarse) {
+  .studio-mobile-drawer input[type='range'].studio-slider {
+    pointer-events: none;
   }
 }
 
