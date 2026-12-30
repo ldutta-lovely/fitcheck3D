@@ -246,7 +246,7 @@ describe('Garment size recommendation', () => {
       .toContain('+relaxed drape room');
   });
 
-  it('falls back to the largest available size', () => {
+  it('reports when no available size matches', () => {
     const result = recommendSize({
       ...metrics,
       measurementsCm: {
@@ -256,9 +256,52 @@ describe('Garment size recommendation', () => {
       },
     });
 
-    expect(result.size).toBe('3XL');
+    expect(result.size).toBeNull();
     expect(result.alternateSize).toBeNull();
+    expect(result.status).toBe('out_of_range');
+    expect(result.confidence).toBeNull();
+    expect(result.chartSource).toBe('generic');
+    expect(Object.values(result.bars).every(
+      (bar) => bar === null
+    )).toBe(true);
   });
+
+  it('identifies recommendations as generic estimates', () => {
+    const result = recommendSize(metrics);
+
+    expect(result.status).toBe('estimated_match');
+    expect(result.chartSource).toBe('generic');
+    expect(result.confidence).toBeNull();
+    expect(result.bars.length).toBeNull();
+  });
+
+  it('does not recommend a smaller unsuitable alternate', () => {
+    const result = recommendSize({
+      ...metrics,
+      bmi: 21,
+    });
+
+    expect(result.size).toBe('M');
+    expect(result.alternateSize).toBe('L');
+  });
+
+  it.each(['top', 'bottom', 'dress'])(
+    'handles out-of-range measurements for %s',
+    (slot) => {
+      const result = recommendSize({
+        ...metrics,
+        measurementsCm: {
+          chest: 180,
+          waist: 170,
+          hip: 190,
+        },
+      }, slot);
+
+      expect(result.status).toBe('out_of_range');
+      expect(result.size).toBeNull();
+      expect(result.alternateSize).toBeNull();
+    }
+  );
 
   it('keeps fit scores within supported bounds', () => {
     const result = recommendSize(metrics);
@@ -316,5 +359,50 @@ describe('BMI input validation', () => {
 
   it('supports decimal measurements', () => {
     expect(computeBMI(167.5, 62.5)).toBe(22.3);
+  });
+});
+
+describe('Extended measurement scaling', () => {
+  it.each([
+    ['female', 155],
+    ['male', 175],
+  ])(
+    'continues circumference growth for %s',
+    (gender, heightCm) => {
+      const profile = {
+        gender,
+        heightCm,
+        shape: 'unknown',
+      };
+
+      const lighter = computeBodyMetrics({
+        ...profile,
+        weightKg: 135,
+      });
+
+      const heavier = computeBodyMetrics({
+        ...profile,
+        weightKg: 150,
+      });
+
+      for (const region of ['chest', 'waist', 'hip']) {
+        expect(
+          heavier.measurementsCm[region]
+        ).toBeGreaterThan(
+          lighter.measurementsCm[region]
+        );
+      }
+
+      // Preserve the bounded visual scale.
+      expect(heavier.massScale)
+        .toBe(lighter.massScale);
+
+      expect(heavier.radiiScale)
+        .toEqual(lighter.radiiScale);
+    }
+  );
+
+  it('uses the actual height in BMI calculations', () => {
+    expect(computeBMI(90, 20)).toBe(24.7);
   });
 });

@@ -143,7 +143,7 @@ export default function OutfitPanel({
                       : 'text-[#4a6b5b] hover:bg-[#e5efe9]'
                   }`}
                 >
-                  Top: {topRec.size}
+                  Top: {topRec.size ?? 'No match'}
                 </button>
                 <button
                   type="button"
@@ -155,7 +155,7 @@ export default function OutfitPanel({
                       : 'text-[#4a6b5b] hover:bg-[#e5efe9]'
                   }`}
                 >
-                  Bottom: {bottomRec.size}
+                  Bottom: {bottomRec.size ?? 'No match'}
                 </button>
               </div>
             )}
@@ -164,11 +164,11 @@ export default function OutfitPanel({
               <div>
                 <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#4a6b5b]">
                   <Sparkles aria-hidden="true" className="h-3 w-3" />
-                  Smart Size Match
+                  Estimated Size
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
                   <span className="font-display text-3xl leading-none text-[#1a1917]">
-                    {activeRec.size}
+                    {activeRec.size ?? 'No matching size'}
                   </span>
                   {activeRec.alternateSize && (
                     <span className="text-[11px] text-[#5b6961]">
@@ -178,7 +178,7 @@ export default function OutfitPanel({
                 </div>
               </div>
               <div className="rounded-full bg-[#4a6b5b] px-2.5 py-1 text-[10px] font-bold text-white">
-                {activeRec.confidence}% match
+                {activeRec.status === 'out_of_range' ? 'Outside chart' : 'Estimate'}
               </div>
             </div>
 
@@ -186,7 +186,7 @@ export default function OutfitPanel({
               <FitBar label="Chest / Bust" info={activeRec.bars.chest} />
               <FitBar label="Waist" info={activeRec.bars.waist} />
               <FitBar label="Hip" info={activeRec.bars.hip} />
-              <FitBar label="Length on height" info={activeRec.bars.length} />
+              <p className="text-[10px] text-[#6e6961]">Garment length unavailable</p>
             </div>
 
             <div className="mt-2.5 flex flex-wrap gap-1">
@@ -271,7 +271,7 @@ export default function OutfitPanel({
                           {p.name}
                         </span>
                         <span className="text-[10px] font-semibold text-[#6e6961]">
-                          Size {rec?.size}
+                          {rec?.size ? `Est. size ${rec.size}` : 'Check size chart'}
                         </span>
                       </div>
                       <h3 className="mt-0.5 truncate text-xs font-bold text-[#1a1917]">

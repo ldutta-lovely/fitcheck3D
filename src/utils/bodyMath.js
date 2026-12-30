@@ -27,7 +27,7 @@ export function computeBMI(heightCm, weightKg) {
     );
   }
 
-  const hM = Math.max(1.0, heightCm / 100);
+  const hM = heightCm / 100;
   const bmi = weightKg / (hM * hM);
   return Number(bmi.toFixed(1));
 }
@@ -92,6 +92,13 @@ export function computeBodyMetrics({ gender, heightCm, weightKg, shape, customMe
   const refBmi = gender === 'female' ? 21.8 : 22.8;
   // Soft mass scaling so volume scales realistically with sqrt(bmi/refBmi)
   const massScale = Math.pow(Math.max(0.66, Math.min(1.85, bmi / refBmi)), 0.56);
+  // Separate circumference estimates from the
+  // bounded visual deformation scale.
+  const measurementMassScale = Math.pow(
+    Math.max(0.66, bmi / refBmi),
+    0.56
+  );
+
   const heightScale = heightCm / (gender === 'female' ? 162 : 173);
 
   // Base circumferences in cm at ref height & ref BMI
@@ -104,9 +111,9 @@ export function computeBodyMetrics({ gender, heightCm, weightKg, shape, customMe
   // Height subtly increases skeletal frame width too
   const skeletalScale = 0.65 + 0.35 * heightScale;
 
-  const autoChestCm = Math.round(baseChest * (0.28 + 0.72 * massScale) * skeletalScale * sf.chest);
-  const autoWaistCm = Math.round(baseWaist * (0.18 + 0.82 * Math.pow(massScale, isF ? 1.15 : 1.24)) * skeletalScale * sf.waist);
-  const autoHipCm = Math.round(baseHip * (0.28 + 0.72 * Math.pow(massScale, isF ? 1.1 : 1.0)) * skeletalScale * sf.hip);
+  const autoChestCm = Math.round(baseChest * (0.28 + 0.72 * measurementMassScale) * skeletalScale * sf.chest);
+  const autoWaistCm = Math.round(baseWaist * (0.18 + 0.82 * Math.pow(measurementMassScale, isF ? 1.15 : 1.24)) * skeletalScale * sf.waist);
+  const autoHipCm = Math.round(baseHip * (0.28 + 0.72 * Math.pow(measurementMassScale, isF ? 1.1 : 1.0)) * skeletalScale * sf.hip);
   const shoulderCm = Math.round(baseShoulder * (0.62 + 0.38 * massScale) * heightScale * sf.shoulder);
   const inseamCm = Math.round(heightCm * (isF ? 0.455 : 0.46));
 
@@ -263,34 +270,55 @@ export function recommendSize(metrics, slot = 'top', fitPref = 'regular', garmen
   const targetWaist = m.waist + easeBias * 0.8 + (garmentStyle === 'palazzo' ? -1 : 0);
   const targetHip = m.hip + easeBias * 0.85;
 
-  let chosenIdx = chart.length - 1;
-  for (let i = 0; i < chart.length; i++) {
-    const row = chart[i];
+  const matchesSize = (row) => {
     if (slot === 'bottom') {
-      if (row.waist >= targetWaist - 1.2 && row.hip >= targetHip - 2.0) {
-        chosenIdx = i;
-        break;
-      }
-    } else if (slot === 'dress') {
-      if (row.chest >= targetChest - 1.0 && row.hip >= targetHip - 1.5 && row.waist >= targetWaist - 2.0) {
-        chosenIdx = i;
-        break;
-      }
-    } else {
-      if (row.chest >= targetChest - 1.2 && row.waist >= targetWaist - 3.5) {
-        chosenIdx = i;
-        break;
-      }
+      return (
+        row.waist >= targetWaist - 1.2 &&
+        row.hip >= targetHip - 2.0
+      );
     }
+
+    if (slot === 'dress') {
+      return (
+        row.chest >= targetChest - 1.0 &&
+        row.hip >= targetHip - 1.5 &&
+        row.waist >= targetWaist - 2.0
+      );
+    }
+
+    return (
+      row.chest >= targetChest - 1.2 &&
+      row.waist >= targetWaist - 3.5
+    );
+  };
+
+  const chosenIdx = chart.findIndex(matchesSize);
+
+  if (chosenIdx === -1) {
+    return {
+      size: null,
+      alternateSize: null,
+      status: 'out_of_range',
+      confidence: null,
+      chartSource: 'generic',
+      reasons: [
+        'No size in the generic chart meets the selected measurements and fit preference.',
+        'Check the retailer size chart.',
+      ],
+      bars: {
+        chest: null,
+        waist: null,
+        hip: null,
+        length: null,
+      },
+    };
   }
 
   const chosen = chart[chosenIdx];
-  const alt =
-    chosenIdx > 0 && (fitPref === 'snug' || metrics.bmi < 22)
-      ? chart[chosenIdx - 1].size
-      : chosenIdx < chart.length - 1
-      ? chart[chosenIdx + 1].size
-      : null;
+  const alternate = chart[chosenIdx + 1];
+  const alt = alternate && matchesSize(alternate)
+    ? alternate.size
+    : null;
 
   // Compute fit bars (0 = tight, 50 = ideal, 100 = very loose)
   const clamp = (v) => Math.max(12, Math.min(92, Math.round(v)));
@@ -298,18 +326,11 @@ export function recommendSize(metrics, slot = 'top', fitPref = 'regular', garmen
   const waistDiff = chosen.waist - m.waist;
   const hipDiff = chosen.hip - m.hip;
 
-  // Length feel based on height
-  const avgHeight = metrics.gender === 'female' ? 161 : 173;
-  const lengthDelta = metrics.heightCm - avgHeight;
-  const lengthLabel =
-    lengthDelta < -9 ? 'Slightly long' : lengthDelta > 9 ? 'Slightly cropped' : 'Ideal length';
-  const lengthScore = clamp(50 - lengthDelta * 2.1);
-
   const reasons = [];
   if (slot !== 'bottom') {
-    reasons.push(`Chest ~${metrics.measurementsIn.chest}" matches ${chosen.size}`);
+    reasons.push(`Chest ~${metrics.measurementsIn.chest}" suggests ${chosen.size}`);
   } else {
-    reasons.push(`Waist ~${metrics.measurementsIn.waist}" fits ${chosen.size}`);
+    reasons.push(`Waist ~${metrics.measurementsIn.waist}" suggests ${chosen.size}`);
   }
   if (fitPref === 'relaxed' || fitPref === 'oversized') {
     reasons.push(`+${fitPref} drape room`);
@@ -320,22 +341,18 @@ export function recommendSize(metrics, slot = 'top', fitPref = 'regular', garmen
   if (metrics.shape === 'athletic' && slot === 'top') {
     reasons.push('Accommodates broader shoulders');
   }
-  if (lengthDelta < -9) {
-    reasons.push('Hem falls lower on your height');
-  } else if (lengthDelta > 9) {
-    reasons.push('May sit shorter on taller frame');
-  }
-
   return {
     size: chosen.size,
     alternateSize: alt,
-    confidence: 88 - Math.min(12, Math.abs(lengthDelta) * 0.4 > 8 ? 8 : 0),
+    status: 'estimated_match',
+    confidence: null,
+    chartSource: 'generic',
     reasons,
     bars: {
       chest: slot === 'bottom' ? null : { score: clamp(50 + chestDiff * 4.5), label: diffLabel(chestDiff) },
       waist: { score: clamp(50 + waistDiff * 4.0), label: diffLabel(waistDiff) },
       hip: { score: clamp(50 + hipDiff * 3.8), label: diffLabel(hipDiff) },
-      length: { score: lengthScore, label: lengthLabel },
+      length: null,
     },
   };
 }

@@ -1,5 +1,15 @@
+import {
+  buildNativeModestyGarments,
+} from './nativeGarmentGeometry';
+
 import { useEffect, useRef, useState } from 'react';
+import { collectV3Avatar } from './garmentBinding';
+import { applyBodyVisibility } from './bodyVisibility';
+import { buildV3Outfit } from './v3Outfit';
+import { measureAvatarCircumferences } from './bodyCircumference';
+import { applyRuntimeCalibration } from './runtimeCalibration';
 import * as THREE from 'three';
+import { calculateCameraFrame } from './cameraFraming';
 import { Spinner } from '../components/resilience/Loading';
 import { useGlb } from '../components/resilience/useGlb';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -145,6 +155,7 @@ export default function FitViewport({
   dressItem,
   fitPref,
   cameraPreset,
+  cameraRevision = 0,
   compareMode,
   autoRotate,
   showFitMap = false,
@@ -232,9 +243,9 @@ export default function FitViewport({
     controls.dampingFactor = 0.06;
     controls.target.set(0, 0.88, 0);
     controls.minDistance = 1.65;
-    controls.maxDistance = 6.2;
+    controls.maxDistance = 20;
     controls.minPolarAngle = 0.35;
-    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.maxPolarAngle = Math.PI * 0.5;
     controls.enablePan = false;
 
     // Soft editorial three-point studio lighting
@@ -300,13 +311,76 @@ export default function FitViewport({
     const ghostRoot = new THREE.Group();
     scene.add(ghostRoot);
 
-    // Gentle floating target camera coords
-    const targetCamPos = new THREE.Vector3(0, 1.15, 3.35);
-    const shouldLerpCam = { current: false };
+    // Bounds-based camera framing.
+    const frameAvatar = (preset = 'front') => {
+      avatarRoot.updateWorldMatrix(true, true);
+      ghostRoot.updateWorldMatrix(true, true);
 
-    controls.addEventListener('start', () => {
-      shouldLerpCam.current = false;
-    });
+      const bounds = new THREE.Box3();
+
+      for (const root of [avatarRoot, ghostRoot]) {
+        root.traverseVisible((mesh) => {
+          if (!mesh.isMesh || !mesh.geometry) return;
+
+          mesh.geometry.computeBoundingBox();
+
+          const localBounds = mesh.geometry.boundingBox;
+
+          if (localBounds && !localBounds.isEmpty()) {
+            bounds.union(
+              localBounds.clone().applyMatrix4(mesh.matrixWorld)
+            );
+          }
+        });
+      }
+
+      if (bounds.isEmpty()) return;
+
+      const frame = calculateCameraFrame({
+        bounds,
+        aspect: camera.aspect,
+        fov: camera.fov,
+        preset,
+      });
+
+      controls.maxDistance = Math.max(
+        20,
+        frame.distance * 2
+      );
+
+      camera.far = Math.max(
+        40,
+        frame.distance * 4
+      );
+
+      camera.updateProjectionMatrix();
+
+      controls.target.copy(frame.target);
+      camera.position.copy(frame.position);
+
+      // Clear residual damping before applying the preset.
+      const damping = controls.enableDamping;
+      const rotating = controls.autoRotate;
+
+      controls.enableDamping = false;
+      controls.autoRotate = false;
+      controls.update();
+
+      controls.target.copy(frame.target);
+      camera.position.copy(frame.position);
+      controls.update();
+
+      controls.enableDamping = damping;
+      controls.autoRotate = rotating;
+
+      console.debug('[FitCheck] Camera frame', {
+        preset,
+        distance: frame.distance,
+        aspect: camera.aspect,
+        target: frame.target.toArray(),
+        position: camera.position.toArray(),
+      });
+    };
 
     sceneStateRef.current = {
       scene,
@@ -315,8 +389,8 @@ export default function FitViewport({
       avatarRoot,
       ghostRoot,
       ruler,
-      targetCamPos,
-      shouldLerpCam,
+      frameAvatar,
+      activePreset: 'front',
     };
 
     const resizeObserver = new ResizeObserver(() => {
@@ -326,6 +400,12 @@ export default function FitViewport({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+
+      if (w > 0 && h > 0) {
+        frameAvatar(
+          sceneStateRef.current?.activePreset || 'front'
+        );
+      }
     });
     resizeObserver.observe(container);
 
@@ -339,13 +419,6 @@ export default function FitViewport({
       // Subtle living breath
       const breath = 1 + Math.sin(t * 1.9) * 0.004;
       avatarRoot.scale.set(1, breath, 1);
-
-      if (shouldLerpCam.current) {
-        camera.position.lerp(targetCamPos, 0.08);
-        if (camera.position.distanceTo(targetCamPos) < 0.02) {
-          shouldLerpCam.current = false;
-        }
-      }
 
       controls.update();
       renderer.render(scene, camera);
@@ -374,7 +447,7 @@ export default function FitViewport({
     const state = sceneStateRef.current;
     if (!state) return;
 
-    const { avatarRoot, ghostRoot, ruler, controls } = state;
+    const { avatarRoot, ghostRoot, ruler } = state;
 
     // Clear old avatar
     while (avatarRoot.children.length > 0) {
@@ -390,28 +463,195 @@ export default function FitViewport({
     if (activeGltf) {
       const cloned = cloneGlbScene(activeGltf);
       const matchedMorphs = applyMorphTargets(cloned, metrics);
+      const fittedAvatar = collectV3Avatar(cloned);
+
+      if (fittedAvatar) {
+        const visibility = applyBodyVisibility(
+          fittedAvatar.body,
+          true
+        );
+
+        fittedAvatar.garment.visible = true;
+
+        console.info('[FitCheck] V3 fitted avatar', {
+          gender: fittedAvatar.gender,
+          bodyBaked:
+            fittedAvatar.body.userData.fitCheckVolumeBaked,
+          garmentBaked:
+            fittedAvatar.garment.userData.fitCheckVolumeBaked,
+          visibility,
+        });
+      }
+
+      // Temporary Day 6 runtime diagnostics.
+      console.group('[FitCheck] Active avatar');
+
+      console.log(
+        'Source:',
+        customGlb?.gltf ? 'CUSTOM GLB' : 'DEFAULT GLB'
+      );
+
+      console.log('Gender:', metrics.gender);
+      console.log('Weight:', metrics.weightKg);
+      console.log('Height:', metrics.heightCm);
+      console.log('BMI:', metrics.bmi);
+      console.log('Matched morphs:', matchedMorphs);
+
+      cloned.traverse((obj) => {
+        if (!obj.isMesh) return;
+
+        console.log({
+          meshName: obj.name,
+          geometryName: obj.geometry?.name,
+          vertexCount: obj.geometry?.attributes?.position?.count,
+          nativeVolumeApplied:
+            obj.userData.fitCheckVolumeBaked === true,
+          remainingMorphs:
+            obj.morphTargetDictionary,
+        });
+      });
+
+      console.groupEnd();
+
       applySkinToneToGlb(cloned, skinTone, false);
       const wrapper = normalizeGlbAvatar(cloned, metrics.heightCm);
-      avatarRoot.add(wrapper);
-      avatarRoot.add(buildGlbModestyLayer(wrapper, metrics));
 
-      if (!showBaseBody) {
-        if (activeOutfitMode === 'dress' && dressItem) {
-          avatarRoot.add(buildShellGarmentFromModel(wrapper, dressItem, metrics, fitPref));
+      let calibration = null;
+      let measurementReport = null;
+
+      if (fittedAvatar && !customGlb?.gltf) {
+        try {
+          calibration = applyRuntimeCalibration(
+            wrapper,
+            fittedAvatar,
+            metrics
+          );
+        } catch (error) {
+          console.warn(
+            '[FitCheck] Runtime calibration failed',
+            error
+          );
+        }
+
+        const report = measureAvatarCircumferences(
+          wrapper,
+          fittedAvatar.body
+        );
+
+        measurementReport = {
+          status: calibration?.status || 'unavailable',
+          measurements: report?.measurements || null,
+          targets: {
+            chest: metrics.measurementsCm.chest,
+            waist: metrics.measurementsCm.waist,
+            hip: metrics.measurementsCm.hip,
+          },
+        };
+
+        console.groupCollapsed(
+          '[FitCheck] Geometric circumference audit'
+        );
+
+        console.log('Body configuration', {
+          gender: metrics.gender,
+          heightCm: metrics.heightCm,
+          weightKg: metrics.weightKg,
+          shape: metrics.shape,
+          bmi: metrics.bmi,
+        });
+
+        console.log('Estimated body metrics', metrics);
+        console.log('Geometric report', report);
+
+        console.log('V8 calibration', calibration
+          ? {
+              status: calibration.status,
+              iterations: calibration.iterations,
+              durationMs: calibration.durationMs,
+              initialError: calibration.initialError,
+              finalError: calibration.finalError,
+              displacementCm: calibration.totalDisplacementCm,
+              reason: calibration.reason,
+            }
+          : null
+        );
+
+        if (report) {
+          console.table(report.measurements);
+        }
+
+        console.groupEnd();
+      }
+
+      if (!fittedAvatar) {
+        // Construct legacy clothing while the wrapper is
+        // detached to avoid inherited comparison transforms.
+        const nativeModesty =
+          buildNativeModestyGarments(wrapper, metrics);
+
+        if (nativeModesty) {
+          wrapper.add(nativeModesty);
         } else {
-          if (bottomItem) {
-            avatarRoot.add(buildShellGarmentFromModel(wrapper, bottomItem, metrics, fitPref));
-          }
-          if (topItem) {
-            avatarRoot.add(buildShellGarmentFromModel(wrapper, topItem, metrics, fitPref));
+          avatarRoot.add(
+            buildGlbModestyLayer(wrapper, metrics)
+          );
+        }
+
+        if (!showBaseBody) {
+          if (activeOutfitMode === 'dress' && dressItem) {
+            avatarRoot.add(
+              buildShellGarmentFromModel(
+                wrapper, dressItem, metrics, fitPref
+              )
+            );
+          } else {
+            if (bottomItem) {
+              avatarRoot.add(
+                buildShellGarmentFromModel(
+                  wrapper, bottomItem, metrics, fitPref
+                )
+              );
+            }
+
+            if (topItem) {
+              avatarRoot.add(
+                buildShellGarmentFromModel(
+                  wrapper, topItem, metrics, fitPref
+                )
+              );
+            }
           }
         }
       }
+
+      if (fittedAvatar) {
+        const catalogOutfit = buildV3Outfit({
+          avatar: fittedAvatar,
+          wrapper,
+          metrics,
+          fitPref,
+          selection: {
+            activeOutfitMode,
+            topItem,
+            bottomItem,
+            dressItem,
+            showBaseBody,
+          },
+          buildShell: buildShellGarmentFromModel,
+        });
+
+        // Shell coordinates are generated while the
+        // normalized wrapper is detached.
+        avatarRoot.add(catalogOutfit);
+      }
+
+      avatarRoot.add(wrapper);
 
       onAvatarInfoChange?.({
         mode: 'glb',
         name: customGlb?.name || `${metrics.gender}.glb`,
         morphs: matchedMorphs,
+        measurementReport,
       });
     } else {
       // Build user's live parametric 3D human (automatic fallback when no GLB is present)
@@ -462,8 +702,41 @@ export default function FitViewport({
       if (activeGltf) {
         const gClone = cloneGlbScene(activeGltf);
         applyMorphTargets(gClone, storeMetrics);
+
+        const ghostFittedAvatar = collectV3Avatar(gClone);
+
+        if (ghostFittedAvatar) {
+          applyBodyVisibility(
+            ghostFittedAvatar.body,
+            true
+          );
+
+          ghostFittedAvatar.garment.visible = true;
+        }
+
         applySkinToneToGlb(gClone, skinTone, true);
         const ghostWrap = normalizeGlbAvatar(gClone, storeMetrics.heightCm);
+
+        if (ghostFittedAvatar && !customGlb?.gltf) {
+          try {
+            const ghostCalibration = applyRuntimeCalibration(
+              ghostWrap,
+              ghostFittedAvatar,
+              storeMetrics
+            );
+
+            console.debug(
+              '[FitCheck] Comparison calibration',
+              ghostCalibration
+            );
+          } catch (error) {
+            console.warn(
+              '[FitCheck] Comparison calibration failed',
+              error
+            );
+          }
+        }
+
         ghostWrap.position.x = -0.34;
         ghostRoot.add(ghostWrap);
       } else {
@@ -473,30 +746,18 @@ export default function FitViewport({
       }
     }
 
-    // Smoothly keep vertical camera framing matched to user height
-    const H = metrics.heightCm / 100;
-    controls.target.y = H * 0.52;
+    // Reframe after body or outfit geometry changes.
+    state.frameAvatar(state.activePreset);
   }, [metrics, skinTone, activeOutfitMode, topItem, bottomItem, dressItem, fitPref, compareMode, showFitMap, showBaseBody, customGlb, defaultGltf, onAvatarInfoChange]);
 
-  // Camera preset transitions
+  // Apply camera presets without crossing the avatar.
   useEffect(() => {
     const state = sceneStateRef.current;
     if (!state) return;
-    const H = metrics.heightCm / 100;
-    const dist = compareMode ? 3.85 : Math.max(2.9, H * 1.98);
-    const camY = H * 0.62;
 
-    if (cameraPreset === 'front') {
-      state.targetCamPos.set(0, camY, dist);
-    } else if (cameraPreset === 'side') {
-      state.targetCamPos.set(dist, camY, 0.15);
-    } else if (cameraPreset === 'back') {
-      state.targetCamPos.set(0, camY, -dist);
-    } else if (cameraPreset === 'detail') {
-      state.targetCamPos.set(0.35, H * 0.72, dist * 0.56);
-    }
-    state.shouldLerpCam.current = true;
-  }, [cameraPreset, compareMode, metrics.heightCm]);
+    state.activePreset = cameraPreset;
+    state.frameAvatar(cameraPreset);
+  }, [cameraPreset, cameraRevision]);
 
   // Auto-rotate toggle
   useEffect(() => {

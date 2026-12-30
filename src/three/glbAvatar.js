@@ -1,3 +1,14 @@
+import {
+  clipSurfaceTriangle,
+  readSurfaceVertex,
+} from './garmentClipping';
+import { applyNativeBodyVolume } from './bodyDeformation';
+import {
+  isNativeMorphMesh,
+  isV3Garment,
+  validateV3Avatar,
+  collectV3Avatar,
+} from './garmentBinding';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createFabricBumpTexture, createFabricTexture } from '../utils/textures';
@@ -65,6 +76,7 @@ export async function loadLocalGlbFile(file) {
  * morph-target (shape key) names. Returns the list of matched morph target names.
  */
 export function applyMorphTargets(root, metrics) {
+  const v3Avatar = validateV3Avatar(root);
   const matched = new Set();
   const softF = metrics.softFactor ?? Math.max(0, Math.min(1, (metrics.bmi - 22.5) / 10.5));
   const skinnyF = metrics.skinnyFactor ?? Math.max(0, Math.min(1, (21.5 - metrics.bmi) / 5.0));
@@ -111,13 +123,80 @@ export function applyMorphTargets(root, metrics) {
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.morphTargetDictionary || !obj.morphTargetInfluences) return;
     for (const [name, idx] of Object.entries(obj.morphTargetDictionary)) {
-      const val = targetValue(name);
+      const nativeAvatar = isNativeMorphMesh(obj);
+
+      const bmi = metrics.bmi;
+      const radii = metrics.radiiScale || {};
+
+      const nativeWeight = clamp01(
+        (bmi - 21.5) / 23.5
+      );
+
+      const nativeSlim = clamp01(
+        (21.5 - bmi) / 9.5
+      );
+
+      const regionalInfluence = (scale, range) =>
+        clamp01(((scale ?? 1) - 1) / range);
+
+      const nativeValues = {
+        Weight_Heavy: nativeWeight,
+        Skinny_Slim: nativeSlim,
+
+        Muscle_Defined: clamp01(
+          mDef * 0.65 * (1 - nativeWeight * 0.75)
+        ),
+
+        Bust_Expand: regionalInfluence(
+          radii.chest, 0.55
+        ),
+
+        Waist_Size: regionalInfluence(
+          radii.waist, 0.60
+        ),
+
+        Hips_Expand: regionalInfluence(
+          radii.hip, 0.55
+        ),
+
+        Belly_Expand: clamp01(
+          nativeWeight * 0.65 +
+          regionalInfluence(radii.waist, 0.60) * 0.35 +
+          (metrics.shape === 'apple' ? 0.15 : 0)
+        ),
+      };
+
+      const val =
+        nativeAvatar &&
+        Object.hasOwn(nativeValues, name)
+          ? nativeValues[name]
+          : targetValue(name);
+
       if (val !== null) {
         obj.morphTargetInfluences[idx] = val;
         matched.add(name);
       }
     }
   });
+
+  if (v3Avatar) {
+    const { body, garment } = v3Avatar;
+
+    for (const [name, index] of Object.entries(
+      body.morphTargetDictionary
+    )) {
+      const garmentIndex = garment.morphTargetDictionary[name];
+
+      if (
+        body.morphTargetInfluences[index] !==
+        garment.morphTargetInfluences[garmentIndex]
+      ) {
+        throw new Error(`Unsynchronized morph: ${name}`);
+      }
+    }
+  }
+
+  applyNativeBodyVolume(root, metrics);
 
   return Array.from(matched);
 }
@@ -128,7 +207,12 @@ export function applyMorphTargets(root, metrics) {
  */
 export function normalizeGlbAvatar(root, heightCm = 165) {
   root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root);
+  const v3Avatar = collectV3Avatar(root);
+
+  const box = new THREE.Box3().setFromObject(
+    v3Avatar ? v3Avatar.body : root,
+    true
+  );
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
   box.getSize(size);
@@ -165,6 +249,14 @@ export function applySkinToneToGlb(root, skinTone, isGhost = false) {
         opacity: 0.28,
         depthWrite: false,
       });
+      return;
+    }
+
+    if (isV3Garment(obj)) {
+      obj.material = Array.isArray(obj.material)
+        ? obj.material.map((material) => material.clone())
+        : obj.material.clone();
+
       return;
     }
 
@@ -215,6 +307,45 @@ function computeDeformedPosition(mesh, index, outVec) {
   return outVec;
 }
 
+/**
+ * Calculates a vertex normal using active morph influences.
+ * Supports both baked native avatars and custom GLB models.
+ */
+function computeDeformedNormal(mesh, index, outVec) {
+  const geometry = mesh.geometry;
+  const normalAttr = geometry.getAttribute('normal');
+
+  if (!normalAttr) {
+    return outVec.set(0, 1, 0);
+  }
+
+  outVec.fromBufferAttribute(normalAttr, index);
+
+  const base = outVec.clone();
+  const morphNormals = geometry.morphAttributes?.normal;
+  const influences = mesh.morphTargetInfluences;
+
+  if (morphNormals && influences) {
+    const delta = new THREE.Vector3();
+
+    for (let m = 0; m < morphNormals.length; m++) {
+      const weight = influences[m] || 0;
+
+      if (Math.abs(weight) < 0.000001) continue;
+
+      delta.fromBufferAttribute(morphNormals[m], index);
+
+      if (!geometry.morphTargetsRelative) {
+        delta.sub(base);
+      }
+
+      outVec.addScaledVector(delta, weight);
+    }
+  }
+
+  return outVec.normalize();
+}
+
 function getSlotBounds(item, heightM) {
   const style = item.style || 'tshirt';
   if (item.slot === 'dress') {
@@ -247,7 +378,7 @@ function getSlotBounds(item, heightM) {
 
 /**
  * Extracts a clean, tailored garment shell directly from the loaded GLB body's morphed triangles,
- * clamping boundary vertices to smooth cut planes (razor-clean hems, cuffs, necklines) and
+ * clipping triangles against garment boundaries and
  * excluding arms/hands from bottoms. Uses clean cylindrical/planar UVs so prints never mirror.
  */
 export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 'regular') {
@@ -266,7 +397,10 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
       : 0.004;
   // Extra clearance for tops worn over bottoms so waistbands never poke through
   const layerLift = item.slot === 'top' ? 0.008 : 0.0;
-  const baseOffset = baseEase * 0.65 + styleEase + 0.006 + layerLift;
+  const baseOffset = Math.max(
+    0.012,
+    baseEase * 0.65 + styleEase + 0.009 + layerLift
+  );
 
   const heightM = metrics.heightCm / 100;
   const sk = metrics.skeletalScale;
@@ -309,13 +443,13 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
 
   wrapper.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry) return;
+    if (isV3Garment(mesh)) return;
     if (skipRe.test(mesh.name || '')) return;
 
     const geo = mesh.geometry;
     const posAttr = geo.attributes.position;
     if (!posAttr) return;
     if (!geo.attributes.normal) geo.computeVertexNormals();
-    const normAttr = geo.attributes.normal;
     const index = geo.index;
     const triCount = index ? index.count / 3 : posAttr.count / 3;
 
@@ -325,61 +459,47 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
     const vCount = posAttr.count;
     const worldPts = new Float32Array(vCount * 3);
     const worldNrms = new Float32Array(vCount * 3);
-    const inside = new Uint8Array(vCount);
-
     for (let i = 0; i < vCount; i++) {
-      computeDeformedPosition(mesh, i, pWorld).applyMatrix4(mesh.matrixWorld);
-      nWorld.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
-      worldPts[i * 3] = pWorld.x;
-      worldPts[i * 3 + 1] = pWorld.y;
-      worldPts[i * 3 + 2] = pWorld.z;
-      worldNrms[i * 3] = nWorld.x;
-      worldNrms[i * 3 + 1] = nWorld.y;
-      worldNrms[i * 3 + 2] = nWorld.z;
+      computeDeformedPosition(mesh, i, pWorld)
+        .applyMatrix4(mesh.matrixWorld);
 
-      const absX = Math.abs(pWorld.x);
-      // For bottoms, exclude hands/wrists hanging outward beside the hips/thighs!
-      const inArmRegion = isBottom
-        ? pWorld.y >= 0.34 * heightM && absX > 0.22 * sk * (1 + (metrics.softFactor || 0) * 0.24)
-        : absX > maxAbsX && pWorld.y < 0.78 * heightM;
-      const inHead = pWorld.y > yMax;
-      inside[i] = pWorld.y >= yMin && !inHead && !inArmRegion ? 1 : 0;
+      computeDeformedNormal(mesh, i, nWorld)
+        .applyMatrix3(normalMat)
+        .normalize();
+
+      pWorld.toArray(worldPts, i * 3);
+      nWorld.toArray(worldNrms, i * 3);
     }
 
-    // Track triangle inclusion and smooth cut-plane snapping to remove jagged sawtooth edges
+    const lateralLimit = isBottom
+      ? 0.245 * sk * (1 + (metrics.softFactor || 0) * 0.24)
+      : maxAbsX;
+
+    const planes = [
+      (p) => p.y - yMin,
+      (p) => yMax - p.y,
+      (p) => lateralLimit - p.x,
+      (p) => lateralLimit + p.x,
+    ];
+
     const outPos = [];
     const outNrm = [];
     const outUv = [];
+
     for (let t = 0; t < triCount; t++) {
       const a = index ? index.getX(t * 3) : t * 3;
       const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
       const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-      const countIn = inside[a] + inside[b] + inside[c];
-      // Include straddling triangles (countIn >= 1) and clamp outside vertices to exact cut planes
-      // so every hem, neckline, cuff, and ankle forms an unbroken straight edge (zero sawtooth!)
-      if (countIn < 1) continue;
-      if (isBottom) {
-        const isArmTri = [a, b, c].some((idx) => {
-          const y = worldPts[idx * 3 + 1];
-          return y >= 0.34 * heightM && Math.abs(worldPts[idx * 3]) > 0.245 * sk * (1 + (metrics.softFactor || 0) * 0.24);
-        });
-        if (isArmTri) continue;
-      }
 
-      for (const idx of [a, b, c]) {
-        let px = worldPts[idx * 3];
-        let py = worldPts[idx * 3 + 1];
-        let pz = worldPts[idx * 3 + 2];
-        const nx = worldNrms[idx * 3];
-        const ny = worldNrms[idx * 3 + 1];
-        const nz = worldNrms[idx * 3 + 2];
+      const vertices = [a, b, c].map((idx) =>
+        readSurfaceVertex(worldPts, worldNrms, idx)
+      );
 
-        // Snap straddling boundary vertices onto crisp horizontal / sleeve cut planes
-        if (py < yMin) py = yMin;
-        if (py > yMax) py = yMax;
-        if (!isBottom && py < 0.78 * heightM && Math.abs(px) > maxAbsX) {
-          px = Math.sign(px) * maxAbsX;
-        }
+      const clipped = clipSurfaceTriangle(vertices, planes);
+
+      for (const vertex of clipped) {
+        const { x: px, y: py, z: pz } = vertex.position;
+        const { x: nx, y: ny, z: nz } = vertex.normal;
 
         // Subtle palazzo / kurta hem drape flare below hips
         let localOffset = baseOffset;
@@ -446,14 +566,13 @@ export function buildGlbModestyLayer(wrapper, metrics) {
   const pWorld = new THREE.Vector3();
   const nWorld = new THREE.Vector3();
   const normalMat = new THREE.Matrix3();
-  const offset = 0.004;
+  const offset = 0.010;
 
   wrapper.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
     const geo = mesh.geometry;
     const posAttr = geo.attributes.position;
     if (!geo.attributes.normal) geo.computeVertexNormals();
-    const normAttr = geo.attributes.normal;
     const index = geo.index;
     const triCount = index ? index.count / 3 : posAttr.count / 3;
     normalMat.getNormalMatrix(mesh.matrixWorld);
@@ -463,7 +582,7 @@ export function buildGlbModestyLayer(wrapper, metrics) {
     const wNrm = new Float32Array(vCount * 3);
     for (let i = 0; i < vCount; i++) {
       computeDeformedPosition(mesh, i, pWorld).applyMatrix4(mesh.matrixWorld);
-      nWorld.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
+      computeDeformedNormal(mesh, i, nWorld).applyMatrix3(normalMat).normalize();
       wPts[i * 3] = pWorld.x;
       wPts[i * 3 + 1] = pWorld.y;
       wPts[i * 3 + 2] = pWorld.z;
@@ -473,25 +592,57 @@ export function buildGlbModestyLayer(wrapper, metrics) {
     }
 
     for (const band of bands) {
+      const radii = metrics.radiiScale || {};
+
+      const isUpperBand =
+        band.yMin > 0.60 * heightM;
+
+      const regionalScale = isUpperBand
+        ? (radii.chest || 1)
+        : (radii.hip || 1);
+
+      const bmi = Number.isFinite(metrics.bmi)
+        ? metrics.bmi
+        : 21.5;
+
+      const weightFactor = Math.max(
+        0,
+        Math.min(1, (bmi - 21.5) / 28.5)
+      );
+
+      const adaptiveMaxX = band.maxX *
+        Math.max(
+          1,
+          regionalScale * (1 + weightFactor * 0.30)
+        );
+
       const outPos = [];
       const outNrm = [];
       for (let t = 0; t < triCount; t++) {
         const a = index ? index.getX(t * 3) : t * 3;
         const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
         const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-        const ok = (idx) => {
-          const y = wPts[idx * 3 + 1];
-          const x = Math.abs(wPts[idx * 3]);
-          return y >= band.yMin && y <= band.yMax && x <= band.maxX;
-        };
-        if ((ok(a) ? 1 : 0) + (ok(b) ? 1 : 0) + (ok(c) ? 1 : 0) < 2) continue;
-        for (const idx of [a, b, c]) {
-          outPos.push(
-            wPts[idx * 3] + wNrm[idx * 3] * offset,
-            wPts[idx * 3 + 1] + wNrm[idx * 3 + 1] * offset,
-            wPts[idx * 3 + 2] + wNrm[idx * 3 + 2] * offset
-          );
-          outNrm.push(wNrm[idx * 3], wNrm[idx * 3 + 1], wNrm[idx * 3 + 2]);
+        const vertices = [a, b, c].map((idx) =>
+          readSurfaceVertex(wPts, wNrm, idx)
+        );
+
+        const planes = [
+          (p) => p.y - band.yMin,
+          (p) => band.yMax - p.y,
+          (p) => adaptiveMaxX - p.x,
+          (p) => adaptiveMaxX + p.x,
+        ];
+
+        const clipped = clipSurfaceTriangle(vertices, planes);
+
+        for (const vertex of clipped) {
+          const normal = vertex.normal;
+
+          const point = vertex.position.clone()
+            .addScaledVector(normal, offset);
+
+          outPos.push(point.x, point.y, point.z);
+          outNrm.push(normal.x, normal.y, normal.z);
         }
       }
       if (outPos.length >= 9) {
@@ -507,8 +658,31 @@ export function buildGlbModestyLayer(wrapper, metrics) {
 }
 
 /**
- * Clones a GLTF scene safely (preserving morph targets and geometry references).
+ * Creates an independent avatar instance.
+ * Geometry belongs to the instance, while source materials
+ * remain shared until applySkinToneToGlb replaces them.
  */
 export function cloneGlbScene(gltf) {
-  return gltf.scene.clone(true);
+  const cloned = gltf.scene.clone(true);
+
+  cloned.traverse((obj) => {
+    if (!obj.isMesh) return;
+
+    if (obj.geometry) {
+      obj.geometry = obj.geometry.clone();
+    }
+
+    if (obj.morphTargetInfluences) {
+      obj.morphTargetInfluences =
+        [...obj.morphTargetInfluences];
+    }
+
+    if (obj.morphTargetDictionary) {
+      obj.morphTargetDictionary = {
+        ...obj.morphTargetDictionary,
+      };
+    }
+  });
+
+  return cloned;
 }

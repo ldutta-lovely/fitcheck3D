@@ -253,9 +253,9 @@ export default function PasteLinkView({
               </div>
               <div className="shrink-0 rounded-xl bg-[#f0f5f2] px-3 py-1.5 text-center">
                 <div className="text-[9px] font-bold uppercase tracking-wider text-[#4a6b5b]">
-                  Your Size
+                  Estimated Size
                 </div>
-                <div className="font-display text-xl text-[#1a1917]">{rec?.size}</div>
+                <div className="font-display text-xl text-[#1a1917]">{rec?.size ?? 'Check chart'}</div>
               </div>
             </div>
 

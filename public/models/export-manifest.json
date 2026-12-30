@@ -1,0 +1,94 @@
+{
+  "project": "FitCheck 3D",
+  "schema_version": "1.0.0",
+  "asset_version": "v3",
+  "created_at": "2026-12-29T14:03:43.895561+00:00",
+  "coordinate_system": "glTF Y-up",
+  "units": "metres",
+  "release_status": "provisional",
+  "avatars": {
+    "female": {
+      "asset": "female.glb",
+      "binding": "female-garment-binding.json",
+      "validation_report": "female-export-validation.json",
+      "sha256": "b737e01224b33ce4b3c14c5235797168c6ce9599cece3e0fb147c5a4e69d32d0",
+      "size_bytes": 9610492,
+      "meshes": {
+        "body": "FitCheck_Female_V3_Body",
+        "garment": "FitCheck_Female_V3_Garment"
+      },
+      "morph_targets": [
+        "Weight_Heavy",
+        "Skinny_Slim",
+        "Muscle_Defined",
+        "Bust_Expand",
+        "Waist_Size",
+        "Hips_Expand",
+        "Belly_Expand"
+      ],
+      "geometry": {
+        "body": {
+          "source_vertices": 13380,
+          "exported_vertices": 14517,
+          "unique_source_ids": 13380,
+          "duplicated_vertices": 1137,
+          "triangles": 26756
+        },
+        "garment": {
+          "source_vertices": 2876,
+          "exported_vertices": 3092,
+          "unique_source_ids": 2876,
+          "duplicated_vertices": 216,
+          "triangles": 5488
+        }
+      },
+      "embedded_image_count": 2,
+      "geometry_validation": "passed"
+    },
+    "male": {
+      "asset": "male.glb",
+      "binding": "male-garment-binding.json",
+      "validation_report": "male-export-validation.json",
+      "sha256": "1e9778b332200260e25db3440d062193cbcbc165f92faf153e09dde5d43972c1",
+      "size_bytes": 11369684,
+      "meshes": {
+        "body": "FitCheck_Male_V3_Body",
+        "garment": "FitCheck_Male_V3_Garment"
+      },
+      "morph_targets": [
+        "Weight_Heavy",
+        "Skinny_Slim",
+        "Muscle_Defined",
+        "Bust_Expand",
+        "Waist_Size",
+        "Hips_Expand",
+        "Belly_Expand"
+      ],
+      "geometry": {
+        "body": {
+          "source_vertices": 13380,
+          "exported_vertices": 14517,
+          "unique_source_ids": 13380,
+          "duplicated_vertices": 1137,
+          "triangles": 26756
+        },
+        "garment": {
+          "source_vertices": 1696,
+          "exported_vertices": 1852,
+          "unique_source_ids": 1696,
+          "duplicated_vertices": 156,
+          "triangles": 3240
+        }
+      },
+      "embedded_image_count": 2,
+      "geometry_validation": "passed"
+    }
+  },
+  "limitations": [
+    "Runtime body volume synchronization pending",
+    "Browser visual validation pending",
+    "Garment licensing verification pending",
+    "Combined deformation defects may remain",
+    "Material channel completeness pending"
+  ]
+}

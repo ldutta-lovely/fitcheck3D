@@ -169,7 +169,7 @@ export default function CatalogView({
 
                 <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#fdfcfa]/95 px-2.5 py-0.5 text-[10px] font-bold text-[#4a6b5b] shadow-xs">
                   <Sparkles aria-hidden="true" className="h-2.5 w-2.5" />
-                  Your Size: {rec.size}
+                  {rec.size ? `Est. size: ${rec.size}` : 'Check size chart'}
                 </span>
 
                 {partnerConfig.showCommissionBadges && (

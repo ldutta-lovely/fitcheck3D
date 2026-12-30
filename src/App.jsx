@@ -130,6 +130,7 @@ export default function App() {
   );
 
   const [cameraPreset, setCameraPreset] = useState('front');
+  const [cameraRevision, setCameraRevision] = useState(0);
   const [compareMode, setCompareMode] = useState(false);
   const [showFitMap, setShowFitMap] = useState(false);
   const [showBaseBody, setShowBaseBody] = useState(false);
@@ -141,7 +142,9 @@ export default function App() {
     setAvatarInfo((prev) =>
       prev.mode === info.mode &&
       prev.name === info.name &&
-      prev.morphs.length === info.morphs.length
+      JSON.stringify(prev.morphs) === JSON.stringify(info.morphs) &&
+      JSON.stringify(prev.measurementReport ?? null) ===
+        JSON.stringify(info.measurementReport ?? null)
         ? prev
         : info
     );
@@ -509,6 +512,7 @@ export default function App() {
                 dressItem={dressItem}
                 fitPref={fitPref}
                 cameraPreset={cameraPreset}
+                cameraRevision={cameraRevision}
                 compareMode={compareMode}
                 autoRotate={autoRotate}
                 showFitMap={showFitMap}
@@ -525,7 +529,7 @@ export default function App() {
               </div>
               {quickRec && (
                 <div className="rounded-full border border-[#4a6b5b]/30 bg-[#f0f5f2]/95 px-3 py-1.5 text-[11px] font-bold text-[#3f5c4e] shadow-xs backdrop-blur-md">
-                  Size {quickRec.size}
+                  {quickRec.size ? `Est. size ${quickRec.size}` : 'Check size chart'}
                 </div>
               )}
             </div>
@@ -566,7 +570,10 @@ export default function App() {
               ].map((cam) => (
                 <button
                   key={cam.id}
-                  onClick={() => setCameraPreset(cam.id)}
+                  onClick={() => {
+                    setCameraPreset(cam.id);
+                    setCameraRevision((value) => value + 1);
+                  }}
                   aria-pressed={cameraPreset === cam.id}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                     cameraPreset === cam.id
@@ -671,7 +678,7 @@ export default function App() {
                 {activeOutfitMode === 'dress' ? dressItem?.title : topItem?.title}
               </div>
               <div className="text-[10px] text-[#6e6961]">
-                Drag 3D model to rotate · Size {quickRec?.size} recommended
+                Drag 3D model to rotate · {quickRec?.size ? `Est. size ${quickRec.size}` : 'Check size chart'}
               </div>
             </div>
             <button

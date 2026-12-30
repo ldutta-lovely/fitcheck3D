@@ -347,6 +347,119 @@ export default function BodyPanel({
           )}
         </section>
 
+        {/* CALIBRATED AVATAR MEASUREMENTS */}
+        <section className="rounded-xl border border-[#ece6dc] bg-[#faf7f2] p-3">
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#6e6961]">
+            Avatar measurement accuracy
+          </h3>
+
+          {(() => {
+            const report = avatarInfo?.measurementReport;
+            const regions = ['chest', 'waist', 'hip'];
+
+            if (!report?.measurements) {
+              return (
+                <p className="text-xs text-[#7a7369]">
+                  Geometric measurements unavailable for this avatar.
+                </p>
+              );
+            }
+
+            const current = regions.every(
+              (key) => report.targets?.[key] === metrics.measurementsCm[key]
+            );
+
+            if (!current) {
+              return (
+                <p className="text-xs text-[#7a7369]">
+                  Updating avatar measurements...
+                </p>
+              );
+            }
+
+            const rows = regions.map((key) => {
+              const measurement = report.measurements[key];
+              const target = report.targets[key];
+
+              const actual =
+                measurement?.status === 'measured' &&
+                Number.isFinite(measurement.circumferenceCm)
+                  ? measurement.circumferenceCm
+                  : null;
+
+              return {
+                key,
+                target,
+                actual,
+                difference: actual === null
+                  ? null
+                  : Number((actual - target).toFixed(1)),
+              };
+            });
+
+            const complete = rows.every(
+              (row) => row.difference !== null
+            );
+
+            const accurate = complete && rows.every(
+              (row) => Math.abs(row.difference) <= 0.5
+            );
+
+            return (
+              <>
+                <p className="mb-2 text-xs font-semibold text-[#6e6961]">
+                  {!complete
+                    ? 'Measurements incomplete'
+                    : accurate
+                      ? 'Within 0.5 cm tolerance'
+                      : 'Outside measurement tolerance'}
+                </p>
+
+                <table className="w-full text-[11px] text-[#1a1917]">
+                  <thead>
+                    <tr className="text-[#7a7369]">
+                      <th scope="col" className="text-left">Region</th>
+                      <th scope="col" className="text-right">Target</th>
+                      <th scope="col" className="text-right">Avatar</th>
+                      <th scope="col" className="text-right">Diff.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.key}>
+                        <th scope="row" className="py-1.5 text-left font-normal capitalize">
+                          {row.key === 'chest' && gender === 'female'
+                            ? 'Bust'
+                            : row.key}
+                        </th>
+                        <td className="text-right">{row.target.toFixed(1)}</td>
+                        <td className="text-right">
+                          {row.actual?.toFixed(1) ?? 'N/A'}
+                        </td>
+                        <td className={`text-right font-semibold ${
+                          row.difference !== null &&
+                          Math.abs(row.difference) <= 0.5
+                            ? 'text-[#4a6b5b]'
+                            : 'text-[#c45531]'
+                        }`}>
+                          {row.difference === null
+                            ? 'N/A'
+                            : `${row.difference > 0 ? '+' : ''}${row.difference.toFixed(1)}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <p className="mt-2 text-[10px] text-[#7a7369]">
+                  Calibration: {report.status}. All values in cm.
+                  Geometric estimates, not physical measurements.
+                </p>
+              </>
+            );
+          })()}
+        </section>
+
         {/* OPTIONAL REALISTIC GLB BASE MESH UPLOAD */}
         {onUploadGlb && (
           <section className="rounded-xl border border-dashed border-[#d6cfc2] bg-[#faf7f2] p-3">
