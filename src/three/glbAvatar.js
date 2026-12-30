@@ -1,3 +1,4 @@
+import { createStudioSkinMaterial } from './skinMaterial.js';
 import {
   clipSurfaceTriangle,
   readSurfaceVertex,
@@ -307,17 +308,7 @@ export function applySkinToneToGlb(root, skinTone, isGhost = false) {
       if (!m || !m.clone) return m;
       const label = `${obj.name || ''} ${m.name || ''}`;
       if (!skipRe.test(label) && !m.map) {
-        const warmSheen = new THREE.Color(skinTone.hex).lerp(new THREE.Color('#ffdfd0'), 0.42);
-        return new THREE.MeshPhysicalMaterial({
-          color: skinTone.hex,
-          roughness: 0.56,
-          metalness: 0.0,
-          sheen: 0.22,
-          sheenRoughness: 0.72,
-          sheenColor: warmSheen,
-          clearcoat: 0.04,
-          clearcoatRoughness: 0.82,
-        });
+        return createStudioSkinMaterial(skinTone);
       }
       return m.clone();
     });

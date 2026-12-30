@@ -32,7 +32,7 @@ export const BODY_SHAPES = {
 };
 
 export const SKIN_TONES = [
-  { id: 'porcelain', label: 'Fair', hex: '#ecd2bc', lip: '#c78c82', hair: '#2e221b' },
+  { id: 'porcelain', label: 'Fair', hex: '#e3c1a9', lip: '#c78c82', hair: '#2e221b' },
   { id: 'light', label: 'Light Warm', hex: '#dfb997', lip: '#b9776d', hair: '#241b16' },
   { id: 'wheatish', label: 'Wheatish', hex: '#c89b74', lip: '#a3655b', hair: '#1d1714' },
   { id: 'tan', label: 'Medium Tan', hex: '#ad7d55', lip: '#8a5248', hair: '#191412' },

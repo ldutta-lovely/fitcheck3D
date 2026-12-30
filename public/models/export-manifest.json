@@ -60,7 +60,8 @@
         "hair_asset": "bob01",
         "eyebrow_asset": "eyebrow001",
         "eye_asset": "low-poly",
-        "visual_validation": "pending"
+        "visual_validation": "passed",
+        "validation_scope": "Day 7 user-reported manual browser validation"
       },
       "validation_report_scope": "original Day 6 base asset"
     },
@@ -117,7 +118,8 @@
         "hair_asset": "short02",
         "eyebrow_asset": "eyebrow001",
         "eye_asset": "low-poly",
-        "visual_validation": "pending"
+        "visual_validation": "passed",
+        "validation_scope": "Day 7 user-reported manual browser validation"
       },
       "validation_report_scope": "original Day 6 base asset"
     }

@@ -1,3 +1,4 @@
+import { createStudioSkinMaterial } from './skinMaterial.js';
 import * as THREE from 'three';
 import { createTorsoAnatomyBumpMap } from '../utils/textures';
 
@@ -459,8 +460,10 @@ export function buildHumanGroup(metrics, skinTone, options = {}) {
 
   const mDef = metrics.muscleDef ?? 0.5;
   const softF = metrics.softFactor ?? 0;
-  const warmSheen = new THREE.Color(skinTone.hex).lerp(new THREE.Color('#ffdfd0'), 0.45);
-  const baseSkinRough = 0.52 + softF * 0.12;
+  const skinFinish = {
+    roughness: 0.60 + softF * 0.08,
+  };
+
   const skinMat = isGhost
     ? new THREE.MeshStandardMaterial({
         color: '#88929b',
@@ -470,29 +473,12 @@ export function buildHumanGroup(metrics, skinTone, options = {}) {
         opacity: 0.28,
         depthWrite: false,
       })
-    : new THREE.MeshPhysicalMaterial({
-        color: skinTone.hex,
-        roughness: baseSkinRough,
-        metalness: 0.0,
-        sheen: 0.22,
-        sheenRoughness: 0.72,
-        sheenColor: warmSheen,
-        clearcoat: 0.04 + mDef * 0.05,
-        clearcoatRoughness: 0.78,
-      });
+    : createStudioSkinMaterial(skinTone, skinFinish);
 
-  // Torso skin material adds subtle anatomical bump relief scaled continuously by muscleDef
   const torsoSkinMat = isGhost
     ? skinMat
-    : new THREE.MeshPhysicalMaterial({
-        color: skinTone.hex,
-        roughness: baseSkinRough,
-        metalness: 0.0,
-        sheen: 0.22,
-        sheenRoughness: 0.72,
-        sheenColor: warmSheen,
-        clearcoat: 0.04 + mDef * 0.05,
-        clearcoatRoughness: 0.78,
+    : createStudioSkinMaterial(skinTone, {
+        ...skinFinish,
         bumpMap: createTorsoAnatomyBumpMap(metrics.gender),
         bumpScale: mDef * (isF ? 0.0038 : 0.0095),
       });
