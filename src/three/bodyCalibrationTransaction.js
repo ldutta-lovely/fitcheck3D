@@ -176,14 +176,30 @@ export function beginCalibrationTransaction(
     false
   );
 
+  const independent = (
+    candidate.independentGarments || []
+  ).map(({ mesh, candidate: positions }) => ({
+    mesh,
+    original: snapshotGeometry(mesh),
+    prepared: prepareGeometry(mesh, positions, false),
+  }));
+
   let state = 'active';
 
   try {
     applyGeometry(body, preparedBody);
     applyGeometry(garment, preparedGarment);
+
+    for (const entry of independent) {
+      applyGeometry(entry.mesh, entry.prepared);
+    }
   } catch (error) {
     restoreGeometry(body, originalBody);
     restoreGeometry(garment, originalGarment);
+
+      for (const entry of independent) {
+        restoreGeometry(entry.mesh, entry.original);
+      }
     throw error;
   }
 
@@ -199,6 +215,10 @@ export function beginCalibrationTransaction(
 
       restoreGeometry(body, originalBody);
       restoreGeometry(garment, originalGarment);
+
+      for (const entry of independent) {
+        restoreGeometry(entry.mesh, entry.original);
+      }
 
       state = 'rolled-back';
 

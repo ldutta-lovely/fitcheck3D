@@ -67,12 +67,11 @@ export function buildV3Outfit({
 
   try {
     for (const item of items) {
-      const garment = buildShell(
-        wrapper,
-        item,
-        metrics,
-        fitPref
-      );
+      const garment = (item.slot === 'top'
+        ? buildShell(wrapper, item, metrics, fitPref, {
+            bottomItem: selection.bottomItem,
+          })
+        : buildShell(wrapper, item, metrics, fitPref));
 
       group.add(garment);
 

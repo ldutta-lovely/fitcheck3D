@@ -69,17 +69,7 @@ export function clipPolygon(vertices, distance) {
  * Clips a triangle against garment boundaries and
  * triangulates the remaining polygon.
  */
-export function clipSurfaceTriangle(vertices, planes) {
-  let polygon = vertices;
-
-  for (const plane of planes) {
-    polygon = clipPolygon(polygon, plane);
-
-    if (polygon.length < 3) return [];
-  }
-
-  const triangles = [];
-
+function appendTriangles(polygon, triangles) {
   for (let i = 1; i < polygon.length - 1; i++) {
     const a = polygon[0];
     const b = polygon[i];
@@ -91,6 +81,38 @@ export function clipSurfaceTriangle(vertices, planes) {
     if (ab.cross(ac).lengthSq() < 1e-16) continue;
 
     triangles.push(a, b, c);
+  }
+}
+
+export function clipSurfaceTriangle(
+  vertices, planes, cutoutPlanes = []
+) {
+  let polygon = vertices;
+
+  for (const plane of planes) {
+    polygon = clipPolygon(polygon, plane);
+    if (polygon.length < 3) return [];
+  }
+
+  const triangles = [];
+
+  if (cutoutPlanes.length === 0) {
+    appendTriangles(polygon, triangles);
+    return triangles;
+  }
+
+  for (const plane of cutoutPlanes) {
+    if (polygon.some(({ position }) => plane(position) < 0)) {
+      const outside = clipPolygon(
+        polygon, point => -plane(point)
+      );
+
+      appendTriangles(outside, triangles);
+    }
+
+    polygon = clipPolygon(polygon, plane);
+
+    if (polygon.length < 3) break;
   }
 
   return triangles;

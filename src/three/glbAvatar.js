@@ -239,6 +239,31 @@ export function applyMorphTargets(root, metrics) {
     });
   }
 
+  if (v3Avatar) {
+    const { body } = v3Avatar;
+
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      if (!obj.userData.fitCheckIndependentGarment) return;
+
+      for (const [name, bodyIndex] of Object.entries(
+        body.morphTargetDictionary
+      )) {
+        const garmentIndex =
+          obj.morphTargetDictionary?.[name];
+
+        if (garmentIndex === undefined) {
+          throw new Error(
+            `Independent garment missing morph: ${name}`
+          );
+        }
+
+        obj.morphTargetInfluences[garmentIndex] =
+          body.morphTargetInfluences[bodyIndex];
+      }
+    });
+  }
+
   applyNativeBodyVolume(root, metrics);
 
   return Array.from(matched);
@@ -414,31 +439,107 @@ function getSlotBounds(item, heightM) {
  * clipping triangles against garment boundaries and
  * excluding arms/hands from bottoms. Uses clean cylindrical/planar UVs so prints never mirror.
  */
-export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 'regular') {
-  const fit = FIT_OPTIONS.find((f) => f.id === fitPref);
-  const baseEase = fit ? fit.ease : 0.018;
-  const style = item.style || 'tshirt';
-  const styleEase =
-    style === 'oversized_tee'
-      ? 0.014
-      : style === 'hoodie' || style === 'blazer'
-      ? 0.013
-      : style === 'kurta'
-      ? 0.012
-      : style === 'palazzo'
-      ? 0.01
-      : 0.004;
-  // Extra clearance for tops worn over bottoms so waistbands never poke through
-  const layerLift = item.slot === 'top' ? 0.008 : 0.0;
-  const baseOffset = Math.max(
+function getShellBaseOffset(style, fitEase) {
+  const styleEase = {
+    oversized_tee: 0.014,
+    hoodie: 0.013,
+    blazer: 0.013,
+    kurta: 0.012,
+    palazzo: 0.010,
+  };
+
+  return Math.max(
     0.012,
-    baseEase * 0.65 + styleEase + 0.009 + layerLift
+    fitEase * 0.65 +
+    (styleEase[style] ?? 0.004) +
+    0.009
   );
+}
+
+function getHemFlare(style, y, height, scale) {
+  if (style === 'palazzo' && y < 0.45 * height) {
+    return ((0.45 * height - y) /
+      (0.40 * height)) * 0.032 * scale;
+  }
+
+  if (style === 'kurta' && y < 0.50 * height) {
+    return ((0.50 * height - y) /
+      (0.14 * height)) * 0.024 * scale;
+  }
+
+  if (style === 'trousers' && y < 0.42 * height) {
+    return ((0.42 * height - y) /
+      (0.37 * height)) * 0.012 * scale;
+  }
+
+  return 0;
+}
+
+function getNecklineCutout(item, yMax, height) {
+  if (item.slot === 'bottom' ||
+      item.style === 'tube_dress') {
+    return [];
+  }
+
+  const vNeck =
+    item.style === 'shirt' ||
+    item.style === 'blazer';
+
+  const depth = height * (vNeck ? 0.055 : 0.032);
+  const halfWidth = height * 0.049;
+  const flatHalfWidth = vNeck ? 0 : halfWidth * 0.35;
+  const slope = depth / (halfWidth - flatHalfWidth);
+  const frontDepth = height * 0.045;
+
+  const center = p =>
+    p.y - yMax + depth + 0.65 * (p.z - frontDepth);
+
+  return [
+    center,
+    p => center(p) - slope * (p.x - flatHalfWidth),
+    p => center(p) + slope * (p.x + flatHalfWidth),
+  ];
+}
+
+export function buildShellGarmentFromModel(
+  wrapper,
+  item,
+  metrics,
+  fitPref = 'regular',
+  { bottomItem = null } = {},
+) {
+  const fitEase = FIT_OPTIONS.find(
+    fit => fit.id === fitPref
+  )?.ease ?? 0.018;
+
+  const style = item.style || 'tshirt';
+  const baseOffset = getShellBaseOffset(style, fitEase);
 
   const heightM = metrics.heightCm / 100;
   const sk = metrics.skeletalScale;
-  const { yMin, yMax, maxArmX, isBottom } = getSlotBounds(item, heightM);
-  const maxAbsX = maxArmX * sk * (1 + (metrics.softFactor || 0) * 0.22);
+  const softness = metrics.softFactor ?? 0;
+
+  const { yMin, yMax, maxArmX, isBottom } =
+    getSlotBounds(item, heightM);
+
+  const maxAbsX =
+    maxArmX * sk * (1 + softness * 0.22);
+
+  const bottomLimit =
+    0.245 * sk * (1 + softness * 0.24);
+
+  const neckCutout =
+    getNecklineCutout(item, yMax, heightM);
+
+  const underlayer =
+    item.slot === 'top' && bottomItem?.slot === 'bottom'
+      ? getSlotBounds(bottomItem, heightM)
+      : null;
+
+  const bottomStyle = bottomItem?.style || 'tshirt';
+
+  const bottomOffset =
+    getShellBaseOffset(bottomStyle, fitEase);
 
   // Clean UVs: repeat=1 for graphic (centered chest print) & custom images, tiled for weaves/prints
   const pattern = item.pattern || 'cotton';
@@ -476,7 +577,11 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
 
   wrapper.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry) return;
-    if (isV3Garment(mesh) || getFitCheckHeadPart(mesh)) return;
+    if (
+      isV3Garment(mesh) ||
+      getFitCheckHeadPart(mesh) ||
+      mesh.userData.fitCheckIndependentGarment
+    ) return;
     if (skipRe.test(mesh.name || '')) return;
 
     const geo = mesh.geometry;
@@ -500,13 +605,52 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
         .applyMatrix3(normalMat)
         .normalize();
 
-      pWorld.toArray(worldPts, i * 3);
+      let offset =
+        baseOffset + getHemFlare(
+          style, pWorld.y, heightM, sk
+        );
+
+      if (underlayer) {
+        const transition = 0.04;
+
+        const fadeIn = THREE.MathUtils.smoothstep(
+          pWorld.y,
+          underlayer.yMin - transition,
+          underlayer.yMin
+        );
+
+        const fadeOut = 1 - THREE.MathUtils.smoothstep(
+          pWorld.y,
+          underlayer.yMax,
+          underlayer.yMax + transition
+        );
+
+        const sideFade = 1 - THREE.MathUtils.smoothstep(
+          Math.abs(pWorld.x),
+          bottomLimit,
+          bottomLimit + 0.025
+        );
+
+        const clearance =
+          bottomOffset +
+          getHemFlare(
+            bottomStyle, pWorld.y, heightM, sk
+          ) +
+          0.004;
+
+        offset += Math.max(
+          0, clearance - offset
+        ) * fadeIn * fadeOut * sideFade;
+      }
+
+      pWorld.addScaledVector(
+        nWorld, offset
+      ).toArray(worldPts, i * 3);
+
       nWorld.toArray(worldNrms, i * 3);
     }
 
-    const lateralLimit = isBottom
-      ? 0.245 * sk * (1 + (metrics.softFactor || 0) * 0.24)
-      : maxAbsX;
+    const lateralLimit = isBottom ? bottomLimit : maxAbsX;
 
     const planes = [
       (p) => p.y - yMin,
@@ -528,26 +672,13 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
         readSurfaceVertex(worldPts, worldNrms, idx)
       );
 
-      const clipped = clipSurfaceTriangle(vertices, planes);
+      const clipped = clipSurfaceTriangle(vertices, planes, neckCutout);
 
       for (const vertex of clipped) {
         const { x: px, y: py, z: pz } = vertex.position;
         const { x: nx, y: ny, z: nz } = vertex.normal;
 
-        // Subtle palazzo / kurta hem drape flare below hips
-        let localOffset = baseOffset;
-        if (style === 'palazzo' && py < 0.45 * heightM) {
-          localOffset += ((0.45 * heightM - py) / (0.4 * heightM)) * 0.032 * sk;
-        } else if (style === 'kurta' && py < 0.50 * heightM) {
-          localOffset += ((0.50 * heightM - py) / (0.14 * heightM)) * 0.024 * sk;
-        } else if (style === 'trousers' && py < 0.42 * heightM) {
-          localOffset += ((0.42 * heightM - py) / (0.37 * heightM)) * 0.012 * sk;
-        }
-
-        const fx = px + nx * localOffset;
-        const fy = py + ny * localOffset;
-        const fz = pz + nz * localOffset;
-        outPos.push(fx, fy, fz);
+        outPos.push(px, py, pz);
         outNrm.push(nx, ny, nz);
 
         // Clean planar garment UVs: upright centered print for graphic, uniform repeat with zero chest pinch for weaves/prints

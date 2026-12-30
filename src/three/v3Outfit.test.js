@@ -156,7 +156,8 @@ describe('V3 catalog rendering', () => {
       fixture.wrapper,
       top,
       fixture.metrics,
-      fixture.fitPref
+      fixture.fitPref,
+      { bottomItem: fixture.selection.bottomItem }
     );
   });
 

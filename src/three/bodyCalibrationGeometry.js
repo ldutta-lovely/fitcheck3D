@@ -161,8 +161,26 @@ export function prepareSharedCalibration(
     avatar.body
   );
 
+  const independentGarments = [];
+
+  wrapper.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    if (!mesh.userData.fitCheckIndependentGarment) return;
+
+    independentGarments.push({
+      mesh,
+      candidate: prepareCalibratedPositions(
+        wrapper,
+        mesh,
+        frame,
+        scales
+      ),
+    });
+  });
+
   return {
     frame,
+    independentGarments,
     scales: { ...scales },
 
     body: prepareCalibratedPositions(

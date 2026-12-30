@@ -464,6 +464,16 @@ export function applyNativeBodyVolume(root, metrics) {
       if (!garment.userData.fitCheckVolumeBaked) {
         bakeGarmentVolume(garment, deformPoint);
       }
+
+      // Apply the same body-derived field to independent
+      // Blender garments without changing native binding.
+      root.traverse((extra) => {
+        if (!extra.isMesh) return;
+        if (!extra.userData.fitCheckIndependentGarment) return;
+        if (extra.userData.fitCheckVolumeBaked) return;
+
+        bakeGarmentVolume(extra, deformPoint);
+      });
     }
 
     processed++;

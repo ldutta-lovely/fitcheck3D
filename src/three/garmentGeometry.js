@@ -15,7 +15,7 @@ function getFitEase(fitPref = 'regular') {
   return found ? found.ease : 0.018;
 }
 
-function makeFabricMaterial(item, repeatX = 2, repeatY = 2, doubleSide = false) {
+export function makeFabricMaterial(item, repeatX = 2, repeatY = 2, doubleSide = false) {
   const pattern = item.pattern || 'cotton';
   const map = createFabricTexture({
     color: item.color || '#4b6e8c',

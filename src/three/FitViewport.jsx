@@ -1,3 +1,11 @@
+import { refineIndependentFabric } from './independentFabricFit';
+import {
+  loadBlenderTshirt,
+  attachBlenderTshirt,
+  loadBlenderTrousers,
+  attachBlenderTrousers,
+} from './blenderGarment';
+
 import {
   buildNativeModestyGarments,
 } from './nativeGarmentGeometry';
@@ -173,6 +181,39 @@ export default function FitViewport({
     percent: avatarPercent,
     retry: retryAvatar,
   } = useGlb(customGlb?.gltf ? null : metrics.gender);
+
+  const [blenderTshirt, setBlenderTshirt] = useState(null);
+  const [blenderTrousers, setBlenderTrousers] = useState(null);
+
+  const blenderPreview =
+    new URLSearchParams(window.location.search)
+      .get('blender') === '1';
+
+  useEffect(() => {
+    if (!blenderPreview || metrics.gender !== 'female') return;
+
+    let active = true;
+
+    loadBlenderTrousers()
+      .then((gltf) => {
+        if (active) setBlenderTrousers(gltf);
+      })
+      .catch((error) => {
+        console.warn('[FitCheck] Blender trousers unavailable', error);
+      });
+
+    loadBlenderTshirt()
+      .then((gltf) => {
+        if (active) setBlenderTshirt(gltf);
+      })
+      .catch((error) => {
+        console.warn('[FitCheck] Blender garment unavailable', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [blenderPreview, metrics.gender]);
 
   // Initialize Three.js Studio Scene once
   useEffect(() => {
@@ -462,6 +503,58 @@ export default function FitViewport({
 
     if (activeGltf) {
       const cloned = cloneGlbScene(activeGltf);
+
+      let independentTshirt = null;
+      let independentTrousers = null;
+
+      console.info('[Blender] Activation status', {
+        preview: blenderPreview,
+        assetLoaded: Boolean(blenderTshirt),
+        customAvatar: Boolean(customGlb?.gltf),
+        gender: metrics.gender,
+        outfitMode: activeOutfitMode,
+        showBaseBody,
+        topStyle: topItem?.style,
+        bottomSelected: Boolean(bottomItem),
+        nativeAvatar: Boolean(collectV3Avatar(cloned)),
+      });
+
+      if (
+        blenderPreview &&
+        blenderTshirt &&
+        !customGlb?.gltf &&
+        metrics.gender === 'female' &&
+        activeOutfitMode !== 'dress' &&
+        !showBaseBody &&
+        ['tshirt', 'oversized_tee'].includes(topItem?.style) &&
+        bottomItem &&
+        collectV3Avatar(cloned)
+      ) {
+        independentTshirt = attachBlenderTshirt(
+          cloned,
+          blenderTshirt,
+          topItem
+        );
+      }
+
+      if (
+        blenderPreview &&
+        blenderTrousers &&
+        !customGlb?.gltf &&
+        metrics.gender === 'female' &&
+        activeOutfitMode !== 'dress' &&
+        !showBaseBody &&
+        topItem &&
+        bottomItem?.style === 'trousers' &&
+        collectV3Avatar(cloned)
+      ) {
+        independentTrousers = attachBlenderTrousers(
+          cloned,
+          blenderTrousers,
+          bottomItem
+        );
+      }
+
       const matchedMorphs = applyMorphTargets(cloned, metrics);
       const fittedAvatar = collectV3Avatar(cloned);
 
@@ -615,9 +708,7 @@ export default function FitViewport({
 
             if (topItem) {
               avatarRoot.add(
-                buildShellGarmentFromModel(
-                  wrapper, topItem, metrics, fitPref
-                )
+                buildShellGarmentFromModel(wrapper, topItem, metrics, fitPref, { bottomItem })
               );
             }
           }
@@ -637,7 +728,49 @@ export default function FitViewport({
             dressItem,
             showBaseBody,
           },
-          buildShell: buildShellGarmentFromModel,
+          buildShell: (model, item, bodyMetrics, preference, options) => {
+            const independentGarment =
+              item === topItem
+                ? independentTshirt
+                : item === bottomItem
+                  ? independentTrousers
+                  : null;
+
+            if (independentGarment) {
+              const result = new THREE.Group();
+
+              independentGarment.updateWorldMatrix(true, true);
+
+              independentGarment.traverse((mesh) => {
+                if (!mesh.isMesh) return;
+
+                const geometry = mesh.geometry.clone();
+                geometry.applyMatrix4(mesh.matrixWorld);
+
+                const garment = new THREE.Mesh(
+                  geometry,
+                  mesh.material.clone()
+                );
+
+                result.add(garment);
+              });
+
+              console.info(
+                item === topItem
+                  ? '[FitCheck] Blender T-shirt active'
+                  : '[FitCheck] Blender trousers active'
+              );
+
+              return refineIndependentFabric(
+                result,
+                fittedAvatar.body,
+                item,
+                preference
+              );
+            }
+
+            return buildShellGarmentFromModel(model, item, bodyMetrics, preference, options);
+          },
         });
 
         // Shell coordinates are generated while the
@@ -748,7 +881,7 @@ export default function FitViewport({
 
     // Reframe after body or outfit geometry changes.
     state.frameAvatar(state.activePreset);
-  }, [metrics, skinTone, activeOutfitMode, topItem, bottomItem, dressItem, fitPref, compareMode, showFitMap, showBaseBody, customGlb, defaultGltf, onAvatarInfoChange]);
+  }, [metrics, skinTone, activeOutfitMode, topItem, bottomItem, dressItem, fitPref, compareMode, showFitMap, showBaseBody, customGlb, defaultGltf, onAvatarInfoChange, blenderPreview, blenderTshirt, blenderTrousers]);
 
   // Apply camera presets without crossing the avatar.
   useEffect(() => {
