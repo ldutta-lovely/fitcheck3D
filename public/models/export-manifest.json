@@ -11,8 +11,8 @@
       "asset": "female.glb",
       "binding": "female-garment-binding.json",
       "validation_report": "female-export-validation.json",
-      "sha256": "b737e01224b33ce4b3c14c5235797168c6ce9599cece3e0fb147c5a4e69d32d0",
-      "size_bytes": 9610492,
+      "sha256": "8c9bbd1bc8adc597ab56d970a595758dbd36ee88902a0c7dfecd481843a07349",
+      "size_bytes": 15087340,
       "meshes": {
         "body": "FitCheck_Female_V3_Body",
         "garment": "FitCheck_Female_V3_Garment"
@@ -42,15 +42,34 @@
           "triangles": 5488
         }
       },
-      "embedded_image_count": 2,
-      "geometry_validation": "passed"
+      "embedded_image_count": 5,
+      "geometry_validation": "passed",
+      "base_geometry_sha256": "b737e01224b33ce4b3c14c5235797168c6ce9599cece3e0fb147c5a4e69d32d0",
+      "head_attachments": {
+        "meshes": [
+          "FitCheck_Hair",
+          "FitCheck_Eyebrows",
+          "FitCheck_Eye_L",
+          "FitCheck_Eye_R"
+        ],
+        "morph_targets": [
+          "Weight_Heavy",
+          "Skinny_Slim",
+          "Muscle_Defined"
+        ],
+        "hair_asset": "bob01",
+        "eyebrow_asset": "eyebrow001",
+        "eye_asset": "low-poly",
+        "visual_validation": "pending"
+      },
+      "validation_report_scope": "original Day 6 base asset"
     },
     "male": {
       "asset": "male.glb",
       "binding": "male-garment-binding.json",
       "validation_report": "male-export-validation.json",
-      "sha256": "1e9778b332200260e25db3440d062193cbcbc165f92faf153e09dde5d43972c1",
-      "size_bytes": 11369684,
+      "sha256": "d3fc6430c5b947dbcaae71e146382d70e309bfe346e443c359cab74e12670f00",
+      "size_bytes": 15797812,
       "meshes": {
         "body": "FitCheck_Male_V3_Body",
         "garment": "FitCheck_Male_V3_Garment"
@@ -80,8 +99,27 @@
           "triangles": 3240
         }
       },
-      "embedded_image_count": 2,
-      "geometry_validation": "passed"
+      "embedded_image_count": 5,
+      "geometry_validation": "passed",
+      "base_geometry_sha256": "1e9778b332200260e25db3440d062193cbcbc165f92faf153e09dde5d43972c1",
+      "head_attachments": {
+        "meshes": [
+          "FitCheck_Hair",
+          "FitCheck_Eyebrows",
+          "FitCheck_Eye_L",
+          "FitCheck_Eye_R"
+        ],
+        "morph_targets": [
+          "Weight_Heavy",
+          "Skinny_Slim",
+          "Muscle_Defined"
+        ],
+        "hair_asset": "short02",
+        "eyebrow_asset": "eyebrow001",
+        "eye_asset": "low-poly",
+        "visual_validation": "pending"
+      },
+      "validation_report_scope": "original Day 6 base asset"
     }
   },
   "limitations": [
@@ -90,5 +128,7 @@
     "Garment licensing verification pending",
     "Combined deformation defects may remain",
     "Material channel completeness pending"
-  ]
+  ],
+  "asset_revision": "v3-day07-head-attachments",
+  "updated_at": "2026-12-30T10:20:39.866108+00:00"
 }

@@ -14,6 +14,23 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createFabricBumpTexture, createFabricTexture } from '../utils/textures';
 import { FIT_OPTIONS } from '../types/schema';
 
+const HEAD_PART_PATTERN =
+  /^FitCheck_(Hair|Eyebrows|Eye_L|Eye_R)(?:[._-][0-9]+)?$/i;
+
+export function getFitCheckHeadPart(object) {
+  let current = object;
+
+  while (current) {
+    const match = HEAD_PART_PATTERN.exec(current.name || '');
+
+    if (match) return match[1].toLowerCase();
+
+    current = current.parent;
+  }
+
+  return null;
+}
+
 const loader = new GLTFLoader();
 const defaultUrlCache = new Map(); // url -> successfully loaded glTF
 
@@ -123,7 +140,9 @@ export function applyMorphTargets(root, metrics) {
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.morphTargetDictionary || !obj.morphTargetInfluences) return;
     for (const [name, idx] of Object.entries(obj.morphTargetDictionary)) {
-      const nativeAvatar = isNativeMorphMesh(obj);
+      const nativeAvatar =
+        isNativeMorphMesh(obj) ||
+        Boolean(v3Avatar && getFitCheckHeadPart(obj));
 
       const bmi = metrics.bmi;
       const radii = metrics.radiiScale || {};
@@ -196,6 +215,29 @@ export function applyMorphTargets(root, metrics) {
     }
   }
 
+  if (v3Avatar) {
+    const { body } = v3Avatar;
+
+    root.traverse((obj) => {
+      if (!obj.isMesh || !getFitCheckHeadPart(obj)) return;
+      if (!obj.morphTargetDictionary || !obj.morphTargetInfluences) return;
+
+      for (const name of [
+        'Weight_Heavy',
+        'Skinny_Slim',
+        'Muscle_Defined',
+      ]) {
+        const bodyIndex = body.morphTargetDictionary[name];
+        const headIndex = obj.morphTargetDictionary[name];
+
+        if (bodyIndex === undefined || headIndex === undefined) continue;
+
+        obj.morphTargetInfluences[headIndex] =
+          body.morphTargetInfluences[bodyIndex];
+      }
+    });
+  }
+
   applyNativeBodyVolume(root, metrics);
 
   return Array.from(matched);
@@ -252,7 +294,7 @@ export function applySkinToneToGlb(root, skinTone, isGhost = false) {
       return;
     }
 
-    if (isV3Garment(obj)) {
+    if (isV3Garment(obj) || getFitCheckHeadPart(obj)) {
       obj.material = Array.isArray(obj.material)
         ? obj.material.map((material) => material.clone())
         : obj.material.clone();
@@ -443,7 +485,7 @@ export function buildShellGarmentFromModel(wrapper, item, metrics, fitPref = 're
 
   wrapper.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry) return;
-    if (isV3Garment(mesh)) return;
+    if (isV3Garment(mesh) || getFitCheckHeadPart(mesh)) return;
     if (skipRe.test(mesh.name || '')) return;
 
     const geo = mesh.geometry;
@@ -570,6 +612,7 @@ export function buildGlbModestyLayer(wrapper, metrics) {
 
   wrapper.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry?.attributes?.position) return;
+    if (isV3Garment(mesh) || getFitCheckHeadPart(mesh)) return;
     const geo = mesh.geometry;
     const posAttr = geo.attributes.position;
     if (!geo.attributes.normal) geo.computeVertexNormals();
