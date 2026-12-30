@@ -8,6 +8,7 @@ dist-ssr/
 # Testing
 coverage/
 .vitest/
+reports/
 
 # Environment and secrets
 .env

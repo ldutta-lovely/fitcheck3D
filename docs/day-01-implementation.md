@@ -62,6 +62,24 @@ passed. The affiliate suite was expanded to 97 tests.
     npm run test:coverage
     npm run build
 
+## Checks on `front-end`
+
+Every push to `front-end` runs the [Frontend checks workflow](../.github/workflows/frontend-checks.yml).
+It uses Node.js 24 and installs dependencies from the lockfile before running ESLint, the full Vitest suite, and the production build.
+
+To verify the Day 1 utility tests separately, run `npm test -- src/utils/bodyMath.test.js src/utils/affiliate.test.js`.
+The sizing tests cover calculation and recommendation behavior with fixtures.
+The planned physical fit benchmark compares one real dress in several sizes against try-ons on people with different proportions.
+Generated geometry audit reports go to `reports/`, which Git ignores.
+
+### Dependency audit
+
+The npm audit flagged an HTML parser used by the test DOM. The testing dependency is now `jsdom` 28.1.0, with `parse5` 8.1.1 in the lockfile. [Parser advisory](https://github.com/advisories/GHSA-wp8c-jm64-5g84)
+
+- Attacker view. A parser crash can interrupt a process that accepts untrusted HTML. This project's `jsdom` dependency provides the DOM for component tests.
+- Defender view. `npm ls jsdom parse5` shows the resolved versions. `npm audit` checks them against published advisories.
+- Governance view. The committed lockfile records the resolved dependency versions and the workflow records verification of each push. This finding falls under OWASP A03:2025 Software Supply Chain Failures. [OWASP A03:2025](https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/)
+
 ## Coverage Report
 
 The HTML coverage report is generated at:
