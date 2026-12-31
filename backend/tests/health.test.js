@@ -22,7 +22,8 @@ test('GET / returns service metadata', async () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.service, 'fitcheck-3d-backend');
-    assert.equal(body.roadmapDay, 30);
+    assert.equal(body.version, '1.1.0');
+    assert.equal(body.roadmapDay, 35);
     assert.equal(body.status, 'ok');
   });
 });
@@ -68,13 +69,18 @@ test('GET /api/v1 returns locked endpoints index and unknown routes return 404 J
     assert.equal(v1Res.status, 200);
     assert.equal(v1Res.headers.get('access-control-allow-origin'), 'http://localhost:5173');
     const v1Body = await v1Res.json();
-    assert.equal(v1Body.version, 'v1');
-    assert.equal(v1Body.status, 'v1-launch-ready');
+    assert.equal(v1Body.version, 'v1.1');
+    assert.equal(v1Body.status, 'v1.1-ready');
     assert.ok(Array.isArray(v1Body.endpoints.auth));
+    assert.ok(Array.isArray(v1Body.endpoints.advisor));
+    assert.ok(Array.isArray(v1Body.endpoints.currencies));
     assert.ok(Array.isArray(v1Body.endpoints.tryon));
+    assert.ok(v1Body.endpoints.tryon.includes('POST /api/tryon/webhook/:provider'));
     assert.ok(Array.isArray(v1Body.endpoints.legal));
     assert.ok(Array.isArray(v1Body.endpoints.partner));
     assert.ok(v1Body.endpoints.partner.includes('GET /api/partner/metrics'));
+    assert.ok(v1Body.endpoints.partner.includes('GET /api/partner/backups'));
+    assert.ok(v1Body.endpoints.partner.includes('POST /api/partner/backups/run'));
     assert.ok(Array.isArray(v1Body.planned));
 
     const notFoundRes = await fetch(`${baseUrl}/api/does-not-exist`);

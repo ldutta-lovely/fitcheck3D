@@ -100,8 +100,8 @@ export function createApp({
   app.get('/', (_req, res) => {
     res.json({
       service: 'fitcheck-3d-backend',
-      version: '1.0.0',
-      roadmapDay: 30,
+      version: '1.1.0',
+      roadmapDay: 35,
       storageMode: activeStore.mode,
       status: 'ok',
       docs: '/api/v1',
@@ -162,8 +162,8 @@ export function createApp({
 
   app.get('/api/v1', (_req, res) => {
     res.json({
-      version: 'v1',
-      status: 'v1-launch-ready',
+      version: 'v1.1',
+      status: 'v1.1-ready',
       contractDoc: 'docs/API_CONTRACT_V1.md',
       endpoints: {
         health: ['GET /api/health', 'GET /api/health/ready'],
@@ -183,7 +183,9 @@ export function createApp({
           'DELETE /api/looks/:id',
         ],
         catalog: ['GET /api/catalog', 'GET /api/catalog/:id'],
+        currencies: ['GET /api/currencies', 'GET /api/currencies/convert'],
         sizeCharts: ['GET /api/size-charts', 'POST /api/size-charts/match'],
+        advisor: ['GET /api/advisor/palettes', 'POST /api/advisor/colors'],
         parseUrl: ['POST /api/parse-url'],
         media: ['GET /api/image-proxy'],
         tryon: [
@@ -192,6 +194,7 @@ export function createApp({
           'GET /api/tryon/references/:gender/:band/preview',
           'GET /api/tryon/quota',
           'POST /api/tryon',
+          'POST /api/tryon/webhook/:provider',
           'GET /api/tryon/:id',
           'GET /api/tryon/assets/:key',
         ],
@@ -211,6 +214,8 @@ export function createApp({
           'GET /api/partner/overview',
           'GET /api/partner/clicks',
           'GET /api/partner/metrics',
+          'GET /api/partner/backups',
+          'POST /api/partner/backups/run',
         ],
       },
       planned: [],

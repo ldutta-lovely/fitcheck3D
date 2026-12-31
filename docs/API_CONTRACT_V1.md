@@ -200,3 +200,20 @@ Endpoints:
 - **CDN Headers (`sendCachedAsset`):**
   - `/api/tryon/assets/:key` sets `Cache-Control: public, max-age=604800, stale-while-revalidate=2592000, immutable`, `ETag` (`304` on `If-None-Match`), and `Cross-Origin-Resource-Policy: cross-origin`.
   - `/api/image-proxy` & `/api/tryon/references/:gender/:band/preview` set `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`, `ETag`, and `CORP: cross-origin`.
+
+---
+
+## 13. Backend v1.1 Extensions (Week 7 — Days 31–35)
+- **AI Color Combination & Style Advisor (`Day 31`):**
+  - `GET /api/advisor/palettes` — Returns supported `skinTones`, `occasions`, and curated `palette` swatches (`Cache-Control: public, max-age=3600`).
+  - `POST /api/advisor/colors` — Scores harmonious complementary, analogous, split-triadic, and neutral pairings using HSL wheel distance + WCAG contrast + undertone guidance (`baseColor`, `skinToneId`, `gender`, `slot`, `occasion`, `limit`, `includeCatalog`), returning ranked recommendations plus affiliate-rewritten `matchingCatalogItems`.
+- **Live VTON Provider Webhooks (`Day 32`):**
+  - `POST /api/tryon/webhook/:provider` — Verifies raw-body HMAC-SHA256 signatures (`X-Webhook-Signature` / `X-Tryon-Signature` via `TRYON_WEBHOOK_SECRET`, fail-closed `503` when unset), looks up jobs by `providerJobId` (`migration 004_v1_1_webhooks.sql`), downloads & magic-byte-validates generated outputs safely via SSRF guard, enforces replay/concurrency idempotency, and automatically refunds reserved quota on terminal failure webhooks.
+- **Multi-Currency FX Pricing (`Day 33`):**
+  - `GET /api/currencies` — Returns supported currencies (`INR`, `USD`, `GBP`, `EUR`, `AED`) and configured `CURRENCY_RATES_JSON` exchange rates.
+  - `GET /api/currencies/convert?amount=&from=&to=` — Converts FX amounts accurately across any supported currency pair.
+  - `GET /api/catalog?currency=` & `GET /api/catalog/:id?currency=` — Optional non-breaking display price enrichment (`displayCurrency`, `displayPrice`, `displayMrp`, `formattedDisplayPrice`, `exchangeRate`) preserving default INR payloads when omitted.
+  - `POST /api/parse-url` — Supports opt-in `convertCurrency: true` and `targetCurrency` while continuing to omit unrequested non-INR currencies by default.
+- **Scheduled Automated Backups & Integrity Verification (`Day 34`):**
+  - `BACKUP_SCHEDULE_INTERVAL_MS` triggers periodic overlap-guarded gzipped database snapshots in `server.js`, verifying each `.json.gz` archive against its `.sha256` manifest (`crypto.timingSafeEqual`) and per-table row counts.
+  - `GET /api/partner/backups` & `POST /api/partner/backups/run` *(Partner/Admin auth required)* — Inspect backup archives + scheduler telemetry (without exposing raw host filesystem paths) and trigger manual verified snapshots safely.

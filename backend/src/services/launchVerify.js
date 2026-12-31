@@ -20,14 +20,21 @@ export async function runLaunchVerification({
 
   const rootRes = await fetchImpl(`${baseUrl}/`);
   const rootJson = rootRes.ok ? await rootRes.json() : null;
-  record('service_root', rootRes.status === 200 && rootJson?.roadmapDay === 30, `status=${rootRes.status}`);
+  record(
+    'service_root',
+    rootRes.status === 200 && Number(rootJson?.roadmapDay) >= 30,
+    `status=${rootRes.status}`
+  );
 
   const readyRes = await fetchImpl(`${baseUrl}/api/health/ready`);
   record('readiness_probe', readyRes.status === 200, `status=${readyRes.status}`);
 
   const v1Res = await fetchImpl(`${baseUrl}/api/v1`);
   const v1Json = v1Res.ok ? await v1Res.json() : null;
-  record('api_v1_index', v1Res.status === 200 && v1Json?.status === 'v1-launch-ready');
+  record(
+    'api_v1_index',
+    v1Res.status === 200 && ['v1-launch-ready', 'v1.1-ready'].includes(v1Json?.status)
+  );
 
   const legalRes = await fetchImpl(`${baseUrl}/legal/affiliate-disclosure`);
   record(
