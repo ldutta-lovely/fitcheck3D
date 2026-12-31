@@ -16,6 +16,9 @@
 This document defines the proposed API contract between
 the FitCheck 3D frontend and backend.
 
+See the [backend comparison](day-05-backend-review.md) for the
+implemented wire formats, local fixtures and open integration decisions.
+
 The contract must not be marked LOCKED until both
 members have approved the agreed specification.
 
