@@ -1,4 +1,5 @@
 import express from 'express';
+import { listBackupArchives } from '../db/backup.js';
 import { auditAffiliateNetworks } from '../services/affiliateNetworkAudit.js';
 import { clicksToCsv } from '../utils/partnerProjections.js';
 import { readQueryParam, VALID_PLATFORMS } from '../utils/validators.js';
@@ -23,7 +24,7 @@ function parseCommonFilters(req) {
 /**
  * Day 23: Partner Console Analytics & Export API (protected by `requirePartner`).
  */
-export function createPartnerRouter({ store, env, requirePartner, monitor = null }) {
+export function createPartnerRouter({ store, env, requirePartner, monitor = null, backupScheduler = null }) {
   const router = express.Router();
   router.use(requirePartner);
 
@@ -33,6 +34,58 @@ export function createPartnerRouter({ store, env, requirePartner, monitor = null
       return res.status(200).json({ status: 'unavailable', requests: { total: 0 } });
     }
     return res.status(200).json(monitor.getMetricsSnapshot());
+  });
+
+  router.get('/backups', async (_req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const listed = await listBackupArchives(env?.monitoring?.backupDir || './backups');
+      return res.status(200).json({
+        retentionDays: env?.monitoring?.backupRetentionDays ?? 14,
+        scheduler: backupScheduler
+          ? backupScheduler.getStatus()
+          : {
+              enabled: Boolean(env?.monitoring?.backupScheduleIntervalMs > 0),
+              active: false,
+              intervalMs: env?.monitoring?.backupScheduleIntervalMs || 0,
+              running: false,
+              lastStatus: 'unavailable',
+            },
+        ...listed,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post('/backups/run', async (_req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!backupScheduler) {
+        return res.status(503).json({
+          error: 'Backup scheduler is not configured in the active storage mode',
+          code: 'SERVICE_UNAVAILABLE',
+        });
+      }
+      const runRes = await backupScheduler.triggerRun({ reason: 'partner_manual' });
+      if (runRes.skipped) {
+        return res.status(409).json({
+          error: runRes.error,
+          code: 'BACKUP_IN_PROGRESS',
+          status: runRes.status,
+        });
+      }
+      if (!runRes.ok) {
+        return res.status(runRes.code === 'SERVICE_UNAVAILABLE' ? 503 : 500).json({
+          error: runRes.error,
+          code: runRes.code || 'BACKUP_FAILED',
+          status: runRes.status,
+        });
+      }
+      return res.status(200).json(runRes);
+    } catch (err) {
+      return next(err);
+    }
   });
 
   router.get('/overview', async (req, res, next) => {

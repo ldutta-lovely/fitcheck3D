@@ -98,6 +98,10 @@ export function getEnv(source = process.env) {
       alertWebhookUrl: (source.ALERT_WEBHOOK_URL || '').trim(),
       backupDir: (source.BACKUP_DIR || './backups').trim() || './backups',
       backupRetentionDays: Math.floor(numOpt(source.BACKUP_RETENTION_DAYS, 14, 1)),
+      backupScheduleIntervalMs: (() => {
+        const raw = Number(source.BACKUP_SCHEDULE_INTERVAL_MS || 0);
+        return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+      })(),
     },
     cdnAssetBaseUrl: (source.CDN_ASSET_BASE_URL || '').trim(),
     currencyRates: parseCurrencyRatesConfig(source.CURRENCY_RATES_JSON),

@@ -3,11 +3,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
+import { gunzip, gzip } from 'node:zlib';
 import { getEnv } from '../config/env.js';
 import { closePool, getPool } from './pool.js';
 
 const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
 
 const BACKUP_TABLES = [
   'users',
@@ -119,6 +120,264 @@ export async function createDatabaseBackup({
     bytes: compressed.length,
     tableCounts,
     prunedFiles,
+  };
+}
+
+/**
+ * Verifies a compressed backup archive against its `.sha256` manifest (constant-time)
+ * and confirms gunzip integrity, JSON schema, and per-table row counts.
+ */
+export async function verifyBackupArchive(filePath) {
+  if (!filePath || typeof filePath !== 'string' || !BACKUP_FILE_RE.test(path.basename(filePath))) {
+    return { ok: false, reason: 'INVALID_ARCHIVE_PATH' };
+  }
+
+  const resolvedPath = path.resolve(filePath);
+  let compressed;
+  try {
+    compressed = await fs.readFile(resolvedPath);
+  } catch {
+    return { ok: false, reason: 'ARCHIVE_NOT_FOUND' };
+  }
+
+  let shaRaw;
+  try {
+    shaRaw = await fs.readFile(`${resolvedPath}.sha256`, 'utf8');
+  } catch {
+    return { ok: false, reason: 'CHECKSUM_FILE_MISSING' };
+  }
+
+  const hexMatch = shaRaw.trim().match(/^([0-9a-f]{64})\b/i);
+  if (!hexMatch) {
+    return { ok: false, reason: 'CHECKSUM_FORMAT_INVALID' };
+  }
+  const expectedChecksumSha256 = hexMatch[1].toLowerCase();
+  const actualChecksumSha256 = crypto.createHash('sha256').update(compressed).digest('hex');
+
+  const expectedBuf = Buffer.from(expectedChecksumSha256, 'hex');
+  const actualBuf = Buffer.from(actualChecksumSha256, 'hex');
+  if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+    return {
+      ok: false,
+      reason: 'CHECKSUM_MISMATCH',
+      expectedChecksumSha256,
+      actualChecksumSha256,
+    };
+  }
+
+  let parsed;
+  try {
+    const rawJson = (await gunzipAsync(compressed)).toString('utf8');
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, reason: 'CORRUPT_ARCHIVE' };
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    parsed.service !== 'fitcheck-3d-backend' ||
+    !parsed.tables ||
+    typeof parsed.tables !== 'object' ||
+    !parsed.tableCounts ||
+    typeof parsed.tableCounts !== 'object'
+  ) {
+    return { ok: false, reason: 'INVALID_BACKUP_MANIFEST' };
+  }
+
+  for (const tbl of BACKUP_TABLES) {
+    if (!Array.isArray(parsed.tables[tbl]) || Number(parsed.tableCounts[tbl]) !== parsed.tables[tbl].length) {
+      return { ok: false, reason: 'TABLE_COUNT_MISMATCH', table: tbl };
+    }
+  }
+
+  return {
+    ok: true,
+    filename: path.basename(resolvedPath),
+    filePath: resolvedPath,
+    checksumSha256: actualChecksumSha256,
+    bytes: compressed.length,
+    createdAt: parsed.createdAt || null,
+    tableCounts: parsed.tableCounts,
+  };
+}
+
+/**
+ * Lists backup archives in `backupDir` sorted newest first without exposing raw server filesystem paths.
+ */
+export async function listBackupArchives(backupDir = './backups') {
+  const resolvedDir = path.resolve(backupDir);
+  let entries = [];
+  try {
+    entries = await fs.readdir(resolvedDir);
+  } catch {
+    return { count: 0, archives: [] };
+  }
+
+  const archives = [];
+  for (const name of entries) {
+    if (!BACKUP_FILE_RE.test(name)) continue;
+    const fullPath = path.join(resolvedDir, name);
+    if (!fullPath.startsWith(resolvedDir + path.sep)) continue;
+    const stat = await fs.stat(fullPath).catch(() => null);
+    if (!stat || !stat.isFile()) continue;
+    const hasChecksumFile = await fs
+      .access(`${fullPath}.sha256`)
+      .then(() => true)
+      .catch(() => false);
+    archives.push({
+      filename: name,
+      bytes: stat.size,
+      createdAt: stat.mtime.toISOString(),
+      hasChecksumFile,
+      mtimeMs: stat.mtimeMs,
+    });
+  }
+
+  archives.sort((a, b) => b.mtimeMs - a.mtimeMs || b.filename.localeCompare(a.filename));
+  return {
+    count: archives.length,
+    archives: archives.map(({ mtimeMs: _m, ...item }) => item),
+  };
+}
+
+/**
+ * Schedules periodic database backups with overlap prevention, post-write verification, and graceful shutdown.
+ */
+export function createBackupScheduler({
+  backupFn,
+  verifyFn = verifyBackupArchive,
+  intervalMs = 0,
+  monitor = null,
+  logger = console,
+} = {}) {
+  const normalizedIntervalMs =
+    Number.isFinite(Number(intervalMs)) && Number(intervalMs) > 0
+      ? Math.floor(Number(intervalMs))
+      : 0;
+
+  let timer = null;
+  const state = {
+    enabled: normalizedIntervalMs > 0,
+    active: false,
+    intervalMs: normalizedIntervalMs,
+    running: false,
+    totalRuns: 0,
+    totalFailures: 0,
+    lastRunAt: null,
+    lastSuccessAt: null,
+    nextRunAt: null,
+    lastStatus: 'idle',
+    lastError: null,
+    lastBackup: null,
+  };
+
+  function getStatus() {
+    return {
+      ...state,
+      lastBackup: state.lastBackup ? { ...state.lastBackup } : null,
+    };
+  }
+
+  async function triggerRun({ reason = 'manual' } = {}) {
+    if (typeof backupFn !== 'function') {
+      return {
+        ok: false,
+        skipped: false,
+        code: 'SERVICE_UNAVAILABLE',
+        error: 'Backup provider is not configured',
+        status: getStatus(),
+      };
+    }
+    if (state.running) {
+      return {
+        ok: false,
+        skipped: true,
+        code: 'BACKUP_IN_PROGRESS',
+        error: 'A backup job is already running',
+        status: getStatus(),
+      };
+    }
+
+    state.running = true;
+    state.totalRuns += 1;
+    state.lastRunAt = new Date().toISOString();
+    state.lastStatus = 'running';
+
+    try {
+      const backupRes = await backupFn();
+      let verified = null;
+      if (typeof verifyFn === 'function' && backupRes?.filePath) {
+        const check = await verifyFn(backupRes.filePath);
+        if (!check.ok) {
+          throw new Error(`Backup archive integrity check failed: ${check.reason}`);
+        }
+        verified = true;
+      }
+
+      state.lastSuccessAt = new Date().toISOString();
+      state.lastStatus = 'ok';
+      state.lastError = null;
+      state.lastBackup = {
+        filename: backupRes.filename,
+        bytes: backupRes.bytes,
+        checksumSha256: backupRes.checksumSha256,
+        tableCounts: backupRes.tableCounts,
+        prunedCount: Array.isArray(backupRes.prunedFiles) ? backupRes.prunedFiles.length : 0,
+        verified: verified === true,
+      };
+
+      return {
+        ok: true,
+        skipped: false,
+        triggerReason: reason,
+        backup: { ...state.lastBackup },
+        status: getStatus(),
+      };
+    } catch (err) {
+      state.totalFailures += 1;
+      state.lastStatus = 'error';
+      state.lastError = err?.message || 'Backup run failed';
+      monitor?.captureError?.(err, { tags: { component: 'backup_scheduler', reason } });
+      logger?.error?.(`[backup-scheduler] run failed (${reason}): ${state.lastError}`);
+      return {
+        ok: false,
+        skipped: false,
+        code: 'BACKUP_FAILED',
+        error: state.lastError,
+        status: getStatus(),
+      };
+    } finally {
+      state.running = false;
+      state.nextRunAt = timer ? new Date(Date.now() + normalizedIntervalMs).toISOString() : null;
+    }
+  }
+
+  function start() {
+    if (timer || normalizedIntervalMs <= 0) return false;
+    state.active = true;
+    state.nextRunAt = new Date(Date.now() + normalizedIntervalMs).toISOString();
+    timer = setInterval(() => {
+      void triggerRun({ reason: 'scheduled' });
+    }, normalizedIntervalMs);
+    timer.unref?.();
+    return true;
+  }
+
+  function stop() {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    state.active = false;
+    state.nextRunAt = null;
+  }
+
+  return {
+    start,
+    stop,
+    triggerRun,
+    getStatus,
   };
 }
 

@@ -33,6 +33,7 @@ export function createApp({
   lookupFn,
   skipDnsCheck,
   monitor: injectedMonitor,
+  backupScheduler = null,
 } = {}) {
   const activeStore = store || createStore({ env });
   const monitor = injectedMonitor || createMonitor({ env, fetchImpl });
@@ -241,7 +242,7 @@ export function createApp({
   app.use(
     '/api/partner',
     clickLimiter,
-    createPartnerRouter({ store: activeStore, env, requirePartner, monitor })
+    createPartnerRouter({ store: activeStore, env, requirePartner, monitor, backupScheduler })
   );
   app.use(
     '/api/parse-url',
