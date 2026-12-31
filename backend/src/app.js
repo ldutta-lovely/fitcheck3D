@@ -10,6 +10,7 @@ import { createAuthRouter } from './routes/auth.js';
 import { createAffiliateRouter } from './routes/affiliate.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createClicksRouter } from './routes/clicks.js';
+import { createCurrenciesRouter } from './routes/currencies.js';
 import { createImageProxyRouter } from './routes/imageProxy.js';
 import { createLegalRouter } from './routes/legal.js';
 import { createLooksRouter } from './routes/looks.js';
@@ -219,6 +220,7 @@ export function createApp({
   app.use('/api/profiles', createProfilesRouter({ store: activeStore, requireAuth }));
   app.use('/api/looks', createLooksRouter({ store: activeStore, requireAuth }));
   app.use('/api/catalog', createCatalogRouter({ store: activeStore, env }));
+  app.use('/api/currencies', createCurrenciesRouter({ env }));
   app.use('/api/size-charts', createSizeChartsRouter({ store: activeStore }));
   app.use('/api/advisor', createAdvisorRouter({ store: activeStore, env }));
   app.use(

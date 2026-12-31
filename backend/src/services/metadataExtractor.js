@@ -205,6 +205,8 @@ export function extractMetadataFromHtml(html, baseUrl = null) {
     brand: brand ? brand.slice(0, 80) : null,
     price,
     ignoredCurrency: currencyRejected ? priceCurrency : null,
+    originalPrice: parsedPrice,
+    originalCurrency: parsedPrice !== null ? priceCurrency || 'INR' : null,
     thumbnailUrl,
     description: description ? description.slice(0, 400) : null,
   };

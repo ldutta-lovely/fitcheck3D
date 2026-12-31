@@ -8,6 +8,13 @@ import {
 } from '../services/metadataExtractor.js';
 import { inferGarmentFromText } from '../services/slugClassifier.js';
 import {
+  convertCurrencyAmount,
+  convertFromInr,
+  formatCurrency,
+  normalizeCurrencyCode,
+  SUPPORTED_CURRENCIES,
+} from '../services/currencyService.js';
+import {
   isPlainObject,
   PLATFORM_DEFAULT_RATES,
   VALID_GENDERS,
@@ -71,8 +78,28 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
           code: 'VALIDATION_ERROR',
         });
       }
+      if (req.body.convertCurrency !== undefined && typeof req.body.convertCurrency !== 'boolean') {
+        return res.status(422).json({
+          error: 'convertCurrency must be a boolean',
+          code: 'VALIDATION_ERROR',
+        });
+      }
+      let targetCurrency = 'INR';
+      if (req.body.targetCurrency !== undefined && req.body.targetCurrency !== null) {
+        const normTarget = normalizeCurrencyCode(req.body.targetCurrency);
+        if (!normTarget) {
+          return res.status(422).json({
+            error: `targetCurrency must be one of: ${SUPPORTED_CURRENCIES.join(', ')}`,
+            code: 'VALIDATION_ERROR',
+          });
+        }
+        targetCurrency = normTarget;
+      }
+
+      const convertCurrency = req.body.convertCurrency === true;
       const refresh = req.body.refresh === true;
-      const cacheKey = `${cleanUrl}::${fallbackGender}`;
+      const fxSuffix = `${convertCurrency ? '::fx' : ''}${targetCurrency !== 'INR' ? `::${targetCurrency}` : ''}`;
+      const cacheKey = `${cleanUrl}::${fallbackGender}${fxSuffix}`;
       if (!refresh && store?.getCachedParsedUrl) {
         const hit = await store.getCachedParsedUrl(cacheKey);
         if (hit?.payload) {
@@ -122,6 +149,42 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
 
       const idHash = crypto.createHash('sha256').update(resolvedUrl).digest('hex').slice(0, 12);
       const title = meta.title || inferred.slugTitle;
+      const warnings = [];
+      let resolvedPriceInr = meta.price ?? null;
+      let resolvedCurrency = meta.ignoredCurrency ? null : 'INR';
+      let fxConverted = false;
+      let fxSourceCurrency = null;
+      let fxOriginalPrice = null;
+
+      if (meta.ignoredCurrency && convertCurrency && meta.originalPrice !== null) {
+        const fxCheck = convertCurrencyAmount(
+          meta.originalPrice,
+          meta.ignoredCurrency,
+          'INR',
+          env?.currencyRates
+        );
+        if (fxCheck.ok) {
+          resolvedPriceInr = fxCheck.convertedAmount;
+          resolvedCurrency = 'INR';
+          fxConverted = true;
+          fxSourceCurrency = meta.ignoredCurrency;
+          fxOriginalPrice = meta.originalPrice;
+          warnings.push(`Converted ${meta.ignoredCurrency} ${meta.originalPrice} to INR ${resolvedPriceInr} using configured FX rates.`);
+        }
+      }
+
+      const displayPriceFields =
+        targetCurrency !== 'INR' && resolvedPriceInr !== null
+          ? (() => {
+              const displayPrice = convertFromInr(resolvedPriceInr, targetCurrency, env?.currencyRates);
+              return {
+                displayCurrency: targetCurrency,
+                displayPrice,
+                formattedDisplayPrice: formatCurrency(displayPrice, targetCurrency),
+              };
+            })()
+          : {};
+
       const item = {
         id: `parsed-${idHash}`,
         title,
@@ -132,8 +195,10 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
         style: inferred.style,
         color: inferred.color,
         pattern: inferred.pattern,
-        price: meta.price ?? null,
-        currency: meta.ignoredCurrency ? null : 'INR',
+        price: resolvedPriceInr,
+        currency: resolvedCurrency,
+        ...(fxConverted ? { fxConverted: true, originalCurrency: fxSourceCurrency, originalPrice: fxOriginalPrice } : {}),
+        ...displayPriceFields,
         commissionRate: PLATFORM_DEFAULT_RATES[resolvedPlatform] ?? null,
         url: resolvedUrl,
         thumbnailUrl: meta.thumbnailUrl ?? null,
@@ -141,14 +206,14 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
       };
 
       const source = metaResult.ok
-        ? meta.price !== null && meta.brand
+        ? item.price !== null && meta.brand
           ? 'live_metadata'
           : 'hybrid'
         : 'slug_fallback';
 
       const { confidence, confidenceScore } = computeParseConfidence({
         metaOk: metaResult.ok,
-        meta,
+        meta: { ...meta, price: item.price },
         inferred,
       });
 
@@ -157,11 +222,10 @@ export function createParseUrlRouter({ store, env, fetchImpl, lookupFn, skipDnsC
       if (item.price === null) missingFields.push('price');
       if (item.thumbnailUrl === null) missingFields.push('thumbnailUrl');
 
-      const warnings = [];
       if (!metaResult.ok) {
         warnings.push(`Retailer metadata unavailable (${metaResult.reason || 'blocked'}); inferred garment attributes from URL slug.`);
       }
-      if (meta.ignoredCurrency) {
+      if (meta.ignoredCurrency && !fxConverted) {
         warnings.push(`Non-INR currency (${meta.ignoredCurrency}) omitted so INR pricing is not misrepresented.`);
       }
       if (!inferred.matchedStyle) {

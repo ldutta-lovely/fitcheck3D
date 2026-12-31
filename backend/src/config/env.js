@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { parseCurrencyRatesConfig } from '../services/currencyService.js';
 
 const DEV_FALLBACK_SECRET = 'fitcheck3d-dev-only-insecure-secret-change-me';
 
@@ -99,5 +100,6 @@ export function getEnv(source = process.env) {
       backupRetentionDays: Math.floor(numOpt(source.BACKUP_RETENTION_DAYS, 14, 1)),
     },
     cdnAssetBaseUrl: (source.CDN_ASSET_BASE_URL || '').trim(),
+    currencyRates: parseCurrencyRatesConfig(source.CURRENCY_RATES_JSON),
   };
 }
