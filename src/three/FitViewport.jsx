@@ -905,7 +905,6 @@ export default function FitViewport({
       <div
         ref={containerRef}
         className="h-full w-full cursor-grab active:cursor-grabbing select-none"
-        aria-label="Interactive 3D body try-on viewport"
       />
       {!contextLost && !webglError && avatarStatus === 'loading' && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#efeae1]/95">

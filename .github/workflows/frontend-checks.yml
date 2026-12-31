@@ -22,4 +22,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Check fitting-room keyboard accessibility
+        run: node scripts/browser-audit/keyboard-studio.mjs
       - run: npm run build

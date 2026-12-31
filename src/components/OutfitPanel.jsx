@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Bookmark,
   CheckCircle2,
@@ -51,6 +51,7 @@ export default function OutfitPanel({
   onOpenPaste,
 }) {
   const [focusSlot, setFocusSlot] = useState('top'); // 'top' | 'bottom'
+  const saveLookButton = useRef(null);
 
   const topRec = topItem ? recommendSize(metrics, 'top', fitPref, topItem.style) : null;
   const bottomRec = bottomItem ? recommendSize(metrics, 'bottom', fitPref, bottomItem.style) : null;
@@ -400,6 +401,7 @@ export default function OutfitPanel({
 
           <div className="mt-2.5 flex gap-2">
             <button
+              ref={saveLookButton}
               onClick={onSaveLook}
               className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#1a1917]/20 bg-[#fdfcfa] py-2 text-xs font-semibold text-[#1a1917] transition hover:border-[#1a1917] cursor-pointer max-lg:min-h-11"
             >
@@ -445,7 +447,10 @@ export default function OutfitPanel({
                     </span>
                   </button>
                   <button
-                    onClick={() => onDeleteLook(look.id)}
+                    onClick={(event) => {
+                      if (document.activeElement === event.currentTarget) saveLookButton.current?.focus();
+                      onDeleteLook(look.id);
+                    }}
                     aria-label={`Delete saved look ${look.name}`}
                     className="ml-2 text-[#9b9286] hover:text-[#c45531] cursor-pointer"
                     title="Delete saved look"

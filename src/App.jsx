@@ -431,6 +431,12 @@ export default function App() {
         activeView === 'studio' ? 'lg:h-screen lg:overflow-hidden' : ''
       }`}
     >
+      <a
+        href="#fitcheck-main"
+        className="sr-only rounded-lg bg-[#fdfcfa] px-4 py-3 font-semibold focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+      >
+        Skip to main content
+      </a>
       <TopBar
         gender={gender}
         onGenderChange={handleGenderChange}
@@ -442,7 +448,7 @@ export default function App() {
       />
 
       {/* Mobile View Switcher */}
-      <div className="flex items-center justify-center gap-1 border-b border-[#e5ded2] bg-[#faf7f2] px-3 py-1.5 md:hidden">
+      <nav aria-label="Primary navigation" className="flex items-center justify-center gap-1 border-b border-[#e5ded2] bg-[#faf7f2] px-3 py-1.5 md:hidden">
         {[
           { id: 'studio', label: '3D Studio', icon: Box },
           { id: 'catalog', label: 'Catalog', icon: LayoutGrid },
@@ -459,12 +465,12 @@ export default function App() {
                 active ? 'bg-[#1a1917] text-white' : 'text-[#5b554c]'
               }`}
             >
-              <Icon className="h-3 w-3" />
+              <Icon aria-hidden="true" className="h-3 w-3" />
               {nav.label}
             </button>
           );
         })}
-      </div>
+      </nav>
 
       {/* Main Content */}
       {activeView === 'studio' && (
@@ -513,7 +519,7 @@ export default function App() {
           </div>
 
           {/* Center Hero: Interactive 3D Viewport */}
-          <section className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
+          <section aria-label="3D fitting preview" className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
             <WebGLGate>
               <FitViewport
                 metrics={metrics}
@@ -573,7 +579,7 @@ export default function App() {
             )}
 
             {/* Drag hint + Camera Controls Bar */}
-            <div className="absolute bottom-3.5 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-nowrap items-center justify-center gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-[#dfd8cc] bg-[#fdfcfa]/92 p-1 shadow-md backdrop-blur-md">
+            <div role="group" aria-label="Camera and fit controls" className="absolute bottom-3.5 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-nowrap items-center justify-center-safe gap-0.5 overflow-x-auto whitespace-nowrap rounded-full border border-[#dfd8cc] bg-[#fdfcfa]/92 p-1 shadow-md backdrop-blur-md">
               {[
                 { id: 'front', label: 'Front' },
                 { id: 'side', label: 'Side' },
@@ -616,7 +622,6 @@ export default function App() {
 
               <button
                 onClick={() => setShowBaseBody((v) => !v)}
-                aria-label="Show base body form"
                 aria-pressed={showBaseBody}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                   showBaseBody
@@ -625,7 +630,7 @@ export default function App() {
                 }`}
                 title="Toggle bare anatomical base form to inspect body & muscle scaling"
               >
-                <span>{showBaseBody ? 'Show Outfit' : 'Base Form'}</span>
+                <span>Base Form</span>
               </button>
 
               <button

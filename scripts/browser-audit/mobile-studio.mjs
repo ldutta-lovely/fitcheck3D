@@ -48,7 +48,7 @@ async function checkPhone(browser, url, viewport) {
     await bodyTrigger.tap();
     const body = page.getByRole('dialog', { name: 'Body Profile' });
     const bodyScroll = await checkDrawer(body, viewport);
-    const height = body.getByRole('slider', { name: 'Height in centimeters' });
+    const height = body.getByRole('slider', { name: 'Height', exact: true });
     const weight = body.getByRole('slider', { name: 'Weight in kilograms' });
     const weightField = body.getByRole('spinbutton', { name: 'Weight in kilograms' });
     const heightTrack = await height.boundingBox();
@@ -123,7 +123,7 @@ async function checkDesktop(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
-    const height = page.getByRole('slider', { name: 'Height in centimeters' });
+    const height = page.getByRole('slider', { name: 'Height', exact: true });
     await expect(height).toBeVisible();
     const track = await height.boundingBox();
     await height.click({ position: { x: track.width - 2, y: track.height / 2 } });

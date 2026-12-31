@@ -102,8 +102,8 @@ export default function BodyPanel({
           </select>
 
           <MeasurementSlider
-            label="Height in centimeters"
-            valueText={unit === 'cm_kg' ? `${heightCm} cm` : hLabel.label}
+            label="Height"
+            valueText={unit === 'cm_kg' ? `${heightCm} centimeters` : `${hLabel.ft} feet ${hLabel.inch} inches`}
             min={122}
             max={198}
             value={heightCm}
@@ -488,6 +488,7 @@ export default function BodyPanel({
                 <button
                   type="button"
                   onClick={onClearGlb}
+                  aria-label="Reset 3D base mesh"
                   className="rounded-lg border border-[#dfd8cc] bg-[#fdfcfa] px-2.5 py-1.5 text-[11px] font-semibold text-[#8a8277] hover:text-[#c45531] cursor-pointer"
                 >
                   Reset
