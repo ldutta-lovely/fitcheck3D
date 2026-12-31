@@ -25,3 +25,5 @@ jobs:
       - name: Check fitting-room keyboard accessibility
         run: node scripts/browser-audit/keyboard-studio.mjs
       - run: npm run build
+      - name: Check fitting-room recovery
+        run: node scripts/browser-audit/resilience-studio.mjs

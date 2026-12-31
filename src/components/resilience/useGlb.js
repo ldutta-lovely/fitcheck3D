@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadDefaultGlbAvatar } from '../../three/glbAvatar.js';
 
+export const AVATAR_STALL_TIMEOUT_MS = 30_000;
+
 const START = {
   status: 'loading',
   gltf: null,
   percent: null,
+  timedOut: false,
 };
 
-const IDLE = {
-  status: 'idle',
-  gltf: null,
-  percent: null,
-};
+const IDLE = { ...START, status: 'idle' };
 
 export function useGlb(
   gender,
@@ -30,6 +29,8 @@ export function useGlb(
 
     let active = true;
     let settled = false;
+    let timeout;
+    const controller = new AbortController();
 
     const update = (next) => {
       if (!active) return;
@@ -44,8 +45,18 @@ export function useGlb(
 
     update({});
 
+    function waitForProgress() {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        settled = true;
+        controller.abort();
+        update({ status: 'error', timedOut: true });
+      }, AVATAR_STALL_TIMEOUT_MS);
+    }
+
     const onProgress = ({ loaded, total }) => {
       if (!active || settled) return;
+      waitForProgress();
 
       const percent =
         Number.isFinite(loaded) &&
@@ -62,9 +73,8 @@ export function useGlb(
 
     async function run() {
       try {
-        const gltf = await load(gender, onProgress);
-
-        settled = true;
+        const gltf = await load(gender, onProgress, controller.signal);
+        if (settled) return;
 
         if (!gltf) {
           update({ status: 'error' });
@@ -77,19 +87,23 @@ export function useGlb(
           percent: 100,
         });
       } catch (error) {
-        settled = true;
-
-        if (active) {
+        if (active && !settled) {
           console.error('[useGlb] Avatar loading failed:', error);
           update({ status: 'error' });
         }
+      } finally {
+        settled = true;
+        clearTimeout(timeout);
       }
     }
 
+    waitForProgress();
     run();
 
     return () => {
       active = false;
+      clearTimeout(timeout);
+      if (!settled) controller.abort();
     };
   }, [gender, load, attempt]);
 
@@ -107,6 +121,7 @@ export function useGlb(
     status: current.status,
     gltf: current.gltf,
     percent: current.percent,
+    timedOut: current.timedOut,
     retry,
   };
 }

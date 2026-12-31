@@ -35,6 +35,19 @@
         color: #6e6961;
       }
 
+      #fitcheck-startup button {
+        min-height: 44px;
+        margin-top: 12px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 12px;
+        background: #1a1917;
+        color: #fdfcfa;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
       .fitcheck-startup-spinner {
         width: 32px;
         height: 32px;
@@ -59,8 +72,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      id="fitcheck-fonts"
       href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
     />
   </head>
   <body class="bg-[#f5f2ec] text-[#1a1917] antialiased selection:bg-[#c85a32]/20 selection:text-[#1a1917]">
@@ -69,16 +84,60 @@
         <h1>FitCheck 3D</h1>
 
         <div
+          id="fitcheck-startup-spinner"
           class="fitcheck-startup-spinner"
           aria-hidden="true"
         ></div>
 
-        <p role="status">Preparing your virtual fitting room...</p>
+        <p id="fitcheck-startup-loading" role="status">Preparing your virtual fitting room...</p>
+        <div id="fitcheck-startup-recovery" hidden>
+          <p id="fitcheck-startup-message" role="alert"></p>
+          <button id="fitcheck-startup-reload" type="button">Reload page</button>
+        </div>
         <noscript>
+          <style>#fitcheck-startup-spinner, #fitcheck-startup-loading { display: none; }</style>
           <p>Please enable JavaScript to use FitCheck 3D.</p>
         </noscript>
       </div>
     </div>
+    <script>
+      (() => {
+        const fonts = document.getElementById('fitcheck-fonts');
+        const applyFonts = () => { fonts.media = 'all'; };
+        if (fonts.sheet) applyFonts();
+        else fonts.addEventListener('load', applyFonts, { once: true });
+
+        const startup = document.getElementById('fitcheck-startup');
+        const root = document.getElementById('root');
+        const listeners = new AbortController();
+        const showRecovery = (message) => {
+          if (!startup.isConnected) return;
+          clearTimeout(timer);
+          document.getElementById('fitcheck-startup-spinner').hidden = true;
+          document.getElementById('fitcheck-startup-loading').hidden = true;
+          document.getElementById('fitcheck-startup-recovery').hidden = false;
+          document.getElementById('fitcheck-startup-message').textContent = message;
+        };
+        const timer = setTimeout(() => {
+          showRecovery('The fitting room is taking longer to load. You can wait or reload the page.');
+        }, 15_000);
+
+        window.addEventListener('error', (event) => {
+          if (event.target === window || event.target instanceof HTMLScriptElement && event.target.type === 'module') {
+            showRecovery('The fitting room could not start. Reload the page to try again.');
+          }
+        }, { capture: true, signal: listeners.signal });
+
+        document.getElementById('fitcheck-startup-reload').addEventListener('click', () => window.location.reload());
+
+        new MutationObserver((_, observer) => {
+          if (startup.isConnected) return;
+          clearTimeout(timer);
+          listeners.abort();
+          observer.disconnect();
+        }).observe(root, { childList: true });
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

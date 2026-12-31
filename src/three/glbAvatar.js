@@ -35,43 +35,57 @@ export function getFitCheckHeadPart(object) {
 const loader = new GLTFLoader();
 const defaultUrlCache = new Map(); // url -> successfully loaded glTF
 
-/**
- * Checks if a default GLB asset exists in public/models/ and loads it once.
- * Returns null cleanly if missing so the viewport falls back to the procedural mannequin.
- */
-export async function loadDefaultGlbAvatar(
-  gender = 'female',
-  onProgress = undefined,
-) {
-  const url = `/models/${gender === 'male' ? 'male' : 'female'}.glb`;
+async function readModelResponse(response, onProgress) {
+  if (!onProgress || !response.body?.getReader) return response.arrayBuffer();
 
-  if (defaultUrlCache.has(url)) {
-    return defaultUrlCache.get(url);
-  }
+  const reader = response.body.getReader();
+  const size = response.headers.get('X-File-Size') ?? (
+    response.headers.get('Content-Encoding') ? null : response.headers.get('Content-Length')
+  );
+  const total = Number(size);
+  const chunks = [];
+  let loaded = 0;
 
   try {
-    const head = await fetch(url, {
-      method: 'HEAD',
-      cache: 'no-store',
-    });
-
-    const ct = head.headers.get('content-type') || '';
-
-    // Reject missing assets and SPA HTML fallback responses.
-    if (!head.ok || ct.includes('text/html')) {
-      return null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      onProgress({ loaded, total });
     }
+  } finally {
+    reader.releaseLock();
+  }
 
-    const gltf = await loader.loadAsync(url, onProgress);
+  const bytes = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes.buffer;
+}
 
-    // Cache successful downloads only.
-    defaultUrlCache.set(url, gltf);
+/** Loads a default avatar and caches successfully parsed models for this session. */
+export async function loadDefaultGlbAvatar(gender = 'female', onProgress, signal) {
+  const url = `/models/${gender === 'male' ? 'male' : 'female'}.glb`;
+  signal?.throwIfAborted();
+  if (defaultUrlCache.has(url)) return defaultUrlCache.get(url);
 
-    return gltf;
-  } catch (error) {
-    console.error('[GLB loader] Model loading failed:', url, error);
+  const response = await fetch(url, { cache: 'no-cache', signal });
+  const contentType = response.headers.get('Content-Type') || '';
+  if (!response.ok || contentType.toLowerCase().startsWith('text/html')) {
+    await response.body?.cancel();
     return null;
   }
+
+  const bytes = await readModelResponse(response, onProgress);
+  signal?.throwIfAborted();
+  const gltf = await loader.parseAsync(bytes, '/models/');
+  signal?.throwIfAborted();
+  defaultUrlCache.set(url, gltf);
+  return gltf;
 }
 
 /**

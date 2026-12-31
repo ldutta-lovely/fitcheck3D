@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { calculateCameraFrame } from './cameraFraming';
 import { Spinner } from '../components/resilience/Loading';
 import { useGlb } from '../components/resilience/useGlb';
+import { WebGLFallback } from '../components/resilience/WebGLGate';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildHumanGroup, evaluateTorsoPoint, getTorsoSection } from './humanGeometry';
@@ -170,17 +171,19 @@ export default function FitViewport({
   showBaseBody = false,
   customGlb = null, // { gltf, name } uploaded by user
   onAvatarInfoChange = null,
+  onRetryPreview,
 }) {
   const containerRef = useRef(null);
   const sceneStateRef = useRef(null);
   const [contextLost, setContextLost] = useState(false);
-  const [webglError, setWebglError] = useState('');
+  const [webglError, setWebglError] = useState(false);
   const {
     status: avatarStatus,
     gltf: defaultGltf,
     percent: avatarPercent,
+    timedOut: avatarTimedOut,
     retry: retryAvatar,
-  } = useGlb(customGlb?.gltf ? null : metrics.gender);
+  } = useGlb(customGlb?.gltf || webglError ? null : metrics.gender);
 
   const [blenderTshirt, setBlenderTshirt] = useState(null);
   const [blenderTrousers, setBlenderTrousers] = useState(null);
@@ -233,8 +236,9 @@ export default function FitViewport({
           failIfMajorPerformanceCaveat: false,
         });
         isFallbackContext = true;
-      } catch (err) {
-        setWebglError(err?.message || 'Error creating WebGL context.');
+      } catch (error) {
+        console.warn('[FitCheck] WebGL renderer unavailable', error);
+        setWebglError(true);
         return;
       }
     }
@@ -904,14 +908,16 @@ export default function FitViewport({
     <div className="absolute inset-0">
       <div
         ref={containerRef}
+        role="group"
+        aria-label="Avatar preview"
+        tabIndex={-1}
         className="h-full w-full cursor-grab active:cursor-grabbing select-none"
       />
       {!contextLost && !webglError && avatarStatus === 'loading' && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#efeae1]/95">
-          <Spinner
-            label="Loading avatar"
-            percent={avatarPercent}
-          />
+        <div className="pointer-events-none absolute inset-x-3 bottom-16 z-10 flex justify-center">
+          <div className="rounded-full border border-[#dfd8cc] bg-[#fdfcfa]/95 px-3 py-2 shadow-sm">
+            <Spinner label="Loading avatar" percent={avatarPercent} compact />
+          </div>
         </div>
       )}
 
@@ -926,13 +932,16 @@ export default function FitViewport({
             </h2>
 
             <p className="mt-2 text-xs leading-relaxed text-[#6e6961]">
-              Check your connection and try again.
-              A basic avatar is available in the meantime.
+              {avatarTimedOut ? 'The download stopped making progress.' : 'Check your connection and try again.'}{' '}
+              You can use the basic avatar in the meantime.
             </p>
 
             <button
               type="button"
-              onClick={retryAvatar}
+              onClick={() => {
+                containerRef.current?.focus({ preventScroll: true });
+                retryAvatar();
+              }}
               className="mt-3 min-h-11 cursor-pointer rounded-xl bg-[#1a1917] px-5 py-2 text-sm font-semibold text-white"
             >
               Try again
@@ -942,17 +951,8 @@ export default function FitViewport({
       )}
 
       {(contextLost || webglError) && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#efeae1]/95 p-6 text-center">
-          <div className="max-w-sm rounded-2xl border border-[#dfd8cc] bg-[#fdfcfa] p-5 shadow-sm">
-            <p className="text-sm font-bold text-[#1a1917]">
-              {webglError ? '3D Viewport Unavailable' : '3D Viewport Paused'}
-            </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#6e6961]">
-              {webglError
-                ? 'Chrome could not create a WebGL 3D context. Open chrome://settings/system, turn on "Use graphics acceleration when available", and relaunch Chrome.'
-                : 'WebGL graphics context was interrupted. Waiting for it to restore, or reload the page.'}
-            </p>
-          </div>
+        <div className="absolute inset-0 z-10">
+          <WebGLFallback paused={contextLost && !webglError} onRetry={onRetryPreview} />
         </div>
       )}
     </div>

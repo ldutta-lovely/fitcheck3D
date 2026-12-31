@@ -21,11 +21,12 @@ import AppErrorBoundary from './AppErrorBoundary';
 import { Spinner, ViewSkeleton } from './Loading';
 import WebGLGate from './WebGLGate';
 import { hasWebGL } from './webgl';
-import { useGlb } from './useGlb';
+import { AVATAR_STALL_TIMEOUT_MS, useGlb } from './useGlb';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 function deferred() {
@@ -211,6 +212,46 @@ describe('WebGLGate', () => {
 });
 
 describe('useGlb', () => {
+  it('times out an idle download, rejects late results and allows a fresh retry', async () => {
+    vi.useFakeTimers();
+    const stalled = deferred();
+    const model = { scene: { name: 'retried avatar' } };
+    const load = vi.fn().mockReturnValueOnce(stalled.promise).mockResolvedValueOnce(model);
+    const { result } = renderHook(() => useGlb('female', load));
+    const [, progress, signal] = load.mock.calls[0];
+
+    act(() => vi.advanceTimersByTime(AVATAR_STALL_TIMEOUT_MS - 1));
+    act(() => progress({ loaded: 50, total: 100 }));
+    act(() => vi.advanceTimersByTime(AVATAR_STALL_TIMEOUT_MS - 1));
+    expect(result.current).toMatchObject({ status: 'loading', percent: 50 });
+    expect(signal.aborted).toBe(false);
+
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toMatchObject({ status: 'error', timedOut: true, gltf: null });
+    expect(signal.aborted).toBe(true);
+    await act(async () => stalled.resolve({ scene: { name: 'stale avatar' } }));
+    expect(result.current.status).toBe('error');
+
+    await act(async () => result.current.retry());
+    expect(result.current).toMatchObject({ status: 'ready', timedOut: false, gltf: model });
+    expect(load.mock.calls[1][2].aborted).toBe(false);
+  });
+
+  it('aborts downloads when switching models and on unmount', () => {
+    const load = vi.fn(() => deferred().promise);
+    const { rerender, unmount } = renderHook(({ gender }) => useGlb(gender, load), {
+      initialProps: { gender: 'female' },
+    });
+    const femaleSignal = load.mock.calls[0][2];
+    rerender({ gender: 'male' });
+    expect(femaleSignal.aborted).toBe(true);
+
+    const maleSignal = load.mock.calls[1][2];
+    expect(maleSignal.aborted).toBe(false);
+    unmount();
+    expect(maleSignal.aborted).toBe(true);
+  });
+
   it('starts loading and reports download progress', async () => {
     const request = deferred();
     let reportProgress;

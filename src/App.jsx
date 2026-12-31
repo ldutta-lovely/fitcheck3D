@@ -14,8 +14,9 @@ import ModalSurface from './components/ModalSurface';
 import BodyPanel from './components/BodyPanel';
 import OutfitPanel from './components/OutfitPanel';
 import FitViewport from './three/FitViewport';
-import WebGLGate from './components/resilience/WebGLGate';
-import { Spinner, ViewSkeleton } from './components/resilience/Loading';
+import WebGLGate, { WebGLFallback } from './components/resilience/WebGLGate';
+import AppErrorBoundary from './components/resilience/AppErrorBoundary';
+import { Spinner, ViewLoadError, ViewSkeleton } from './components/resilience/Loading';
 import { loadLocalGlbFile } from './three/glbAvatar';
 import { CATALOG_ITEMS, DEFAULT_OUTFITS } from './data/catalog';
 import { FIT_OPTIONS, SKIN_TONES, STORE_MODELS } from './types/schema';
@@ -36,6 +37,31 @@ import {
 const CatalogView = lazy(() => import('./components/CatalogView'));
 const PasteLinkView = lazy(() => import('./components/PasteLinkView'));
 const PartnerModal = lazy(() => import('./components/PartnerModal'));
+
+function PartnerFeedback({ onDismiss, failed = false }) {
+  return (
+    <ModalSurface
+      label={failed ? 'Partner Console unavailable' : 'Loading Partner Console'}
+      className="flex items-center justify-center p-4"
+      onDismiss={onDismiss}
+    >
+      <div className="relative w-full max-w-sm rounded-2xl bg-[#fdfcfa] px-6 pt-12 pb-6 shadow-xl">
+        <button
+          type="button"
+          aria-label={failed ? 'Close Partner Console' : 'Close loading dialog'}
+          data-initial-focus
+          onClick={onDismiss}
+          className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full"
+        >
+          <X aria-hidden="true" className="h-5 w-5" />
+        </button>
+        {failed
+          ? <ViewLoadError heading="The Partner Console didn't load" />
+          : <Spinner label="Loading Partner Console" />}
+      </div>
+    </ModalSurface>
+  );
+}
 
 function getItemById(id, expectedGender = null, expectedSlot = null) {
   const found = CATALOG_ITEMS.find((i) => i.id === id) || null;
@@ -168,6 +194,15 @@ export default function App() {
   const [mobileDrawer, setMobileDrawer] = useState(null); // null | 'body' | 'outfit'
   const [partnerOpen, setPartnerOpen] = useState(false);
   const dialogTriggerRef = useRef(null);
+  const previewRef = useRef(null);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+
+  function retryPreview() {
+    previewRef.current?.focus({ preventScroll: true });
+    setPreviewAttempt((attempt) => attempt + 1);
+  }
+
+  const closePartner = () => setPartnerOpen(false);
 
   function openPartner(event) {
     dialogTriggerRef.current = event.currentTarget;
@@ -519,26 +554,29 @@ export default function App() {
           </div>
 
           {/* Center Hero: Interactive 3D Viewport */}
-          <section aria-label="3D fitting preview" className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
-            <WebGLGate>
-              <FitViewport
-                metrics={metrics}
-                skinTone={skinTone}
-                activeOutfitMode={activeOutfitMode}
-                topItem={topItem}
-                bottomItem={bottomItem}
-                dressItem={dressItem}
-                fitPref={fitPref}
-                cameraPreset={cameraPreset}
-                cameraRevision={cameraRevision}
-                compareMode={compareMode}
-                autoRotate={autoRotate}
-                showFitMap={showFitMap}
-                showBaseBody={showBaseBody}
-                customGlb={customGlb}
-                onAvatarInfoChange={handleAvatarInfoChange}
-              />
-            </WebGLGate>
+          <section ref={previewRef} tabIndex={-1} aria-label="3D fitting preview" className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
+            <AppErrorBoundary key={previewAttempt} fallback={<WebGLFallback onRetry={retryPreview} />}>
+              <WebGLGate onRetry={retryPreview}>
+                <FitViewport
+                  metrics={metrics}
+                  skinTone={skinTone}
+                  activeOutfitMode={activeOutfitMode}
+                  topItem={topItem}
+                  bottomItem={bottomItem}
+                  dressItem={dressItem}
+                  fitPref={fitPref}
+                  cameraPreset={cameraPreset}
+                  cameraRevision={cameraRevision}
+                  compareMode={compareMode}
+                  autoRotate={autoRotate}
+                  showFitMap={showFitMap}
+                  showBaseBody={showBaseBody}
+                  customGlb={customGlb}
+                  onAvatarInfoChange={handleAvatarInfoChange}
+                  onRetryPreview={retryPreview}
+                />
+              </WebGLGate>
+            </AppErrorBoundary>
 
             {/* Floating Live Summary Pill */}
             <div className="pointer-events-none absolute left-3.5 top-3.5 flex flex-wrap items-center gap-1.5">
@@ -711,32 +749,36 @@ export default function App() {
 
       {activeView === 'catalog' && (
         <main id="fitcheck-main" tabIndex={-1} className="flex-1">
-          <Suspense fallback={<ViewSkeleton />}>
-            <CatalogView
-              gender={gender}
-              metrics={metrics}
-              fitPref={fitPref}
-              partnerConfig={partnerConfig}
-              equippedIds={equippedIds}
-              onTryItem={handleTryItem}
-              onAffiliateClick={handleAffiliateClick}
-            />
-          </Suspense>
+          <AppErrorBoundary fallback={<ViewLoadError heading="The catalog didn't load" onBack={() => setActiveView('studio')} />}>
+            <Suspense fallback={<ViewSkeleton />}>
+              <CatalogView
+                gender={gender}
+                metrics={metrics}
+                fitPref={fitPref}
+                partnerConfig={partnerConfig}
+                equippedIds={equippedIds}
+                onTryItem={handleTryItem}
+                onAffiliateClick={handleAffiliateClick}
+              />
+            </Suspense>
+          </AppErrorBoundary>
         </main>
       )}
 
       {activeView === 'paste' && (
         <main id="fitcheck-main" tabIndex={-1} className="flex-1">
-          <Suspense fallback={<ViewSkeleton />}>
-            <PasteLinkView
-              gender={gender}
-              metrics={metrics}
-              fitPref={fitPref}
-              partnerConfig={partnerConfig}
-              onApplyCustomItem={handleApplyCustomItem}
-              onAffiliateClick={handleAffiliateClick}
-            />
-          </Suspense>
+          <AppErrorBoundary fallback={<ViewLoadError heading="Paste Link didn't load" onBack={() => setActiveView('studio')} />}>
+            <Suspense fallback={<ViewSkeleton />}>
+              <PasteLinkView
+                gender={gender}
+                metrics={metrics}
+                fitPref={fitPref}
+                partnerConfig={partnerConfig}
+                onApplyCustomItem={handleApplyCustomItem}
+                onAffiliateClick={handleAffiliateClick}
+              />
+            </Suspense>
+          </AppErrorBoundary>
         </main>
       )}
 
@@ -818,46 +860,26 @@ export default function App() {
 
       {/* Partner / Affiliate Settings Modal */}
       {partnerOpen && (
-        <Suspense
-          fallback={
-            <ModalSurface
-              label="Loading Partner Console"
-              className="flex items-center justify-center p-4"
-              onDismiss={() => setPartnerOpen(false)}
-            >
-              <div className="relative w-full max-w-sm rounded-2xl bg-[#fdfcfa] p-6 shadow-xl">
-                <button
-                  type="button"
-                  aria-label="Close loading dialog"
-                  data-initial-focus
-                  onClick={() => setPartnerOpen(false)}
-                  className="absolute right-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full"
-                >
-                  <X aria-hidden="true" className="h-5 w-5" />
-                </button>
-
-                <Spinner label="Loading Partner Console" />
-              </div>
-            </ModalSurface>
-          }
-        >
-          <PartnerModal
-            open={partnerOpen}
-            notification={toast}
-            config={partnerConfig}
-            clickLog={clickLog}
-            onSaveConfig={(next) => {
-              setPartnerConfig(next);
-              savePartnerConfig(next);
-              showToast('Affiliate tracking IDs updated.');
-            }}
-            onClearLogs={() => {
-              setClickLog(clearClickLog());
-              showToast('Demo click log cleared.');
-            }}
-            onClose={() => setPartnerOpen(false)}
-          />
-        </Suspense>
+        <AppErrorBoundary fallback={<PartnerFeedback onDismiss={closePartner} failed />}>
+          <Suspense fallback={<PartnerFeedback onDismiss={closePartner} />}>
+            <PartnerModal
+              open={partnerOpen}
+              notification={toast}
+              config={partnerConfig}
+              clickLog={clickLog}
+              onSaveConfig={(next) => {
+                setPartnerConfig(next);
+                savePartnerConfig(next);
+                showToast('Affiliate tracking IDs updated.');
+              }}
+              onClearLogs={() => {
+                setClickLog(clearClickLog());
+                showToast('Demo click log cleared.');
+              }}
+              onClose={closePartner}
+            />
+          </Suspense>
+        </AppErrorBoundary>
       )}
 
       {/* Toast Notification */}

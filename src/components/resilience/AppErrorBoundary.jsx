@@ -1,10 +1,10 @@
 import { Component } from 'react';
 
 export default class AppErrorBoundary extends Component {
-  state = { error: null };
+  state = { failed: false };
 
-  static getDerivedStateFromError(error) {
-    return { error };
+  static getDerivedStateFromError() {
+    return { failed: true };
   }
 
   componentDidCatch(error, info) {
@@ -16,9 +16,10 @@ export default class AppErrorBoundary extends Component {
   }
 
   render() {
-    if (!this.state.error) {
+    if (!this.state.failed) {
       return this.props.children;
     }
+    if (this.props.fallback) return this.props.fallback;
 
     return (
       <div
