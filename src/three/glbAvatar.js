@@ -1,4 +1,5 @@
 import { createStudioSkinMaterial } from './skinMaterial.js';
+import { buildDrapedPanel, clearDrapedPanel } from './drapedPanel';
 import {
   clipSurfaceTriangle,
   readSurfaceVertex,
@@ -499,20 +500,38 @@ function getNecklineCutout(item, yMax, height) {
     item.style === 'shirt' ||
     item.style === 'blazer';
 
-  const depth = height * (vNeck ? 0.055 : 0.032);
-  const halfWidth = height * 0.049;
-  const flatHalfWidth = vNeck ? 0 : halfWidth * 0.35;
-  const slope = depth / (halfWidth - flatHalfWidth);
-  const frontDepth = height * 0.045;
+  const depth = height * (vNeck ? 0.052 : 0.032);
+  const halfWidth = height * (vNeck ? 0.047 : 0.045);
+  const frontDepth = height * 0.040;
 
   const center = p =>
-    p.y - yMax + depth + 0.65 * (p.z - frontDepth);
+    p.y - yMax + depth + 0.48 * (p.z - frontDepth);
 
-  return [
-    center,
-    p => center(p) - slope * (p.x - flatHalfWidth),
-    p => center(p) + slope * (p.x + flatHalfWidth),
-  ];
+  const profile = vNeck
+    ? [-1, 1].map(side => p => center(p) - side * depth * p.x / halfWidth)
+    // Tangents approximate a rounded crew neckline with linear clipping planes.
+    : [-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map(fraction =>
+        p => center(p) + depth * fraction * (fraction - 2 * p.x / halfWidth));
+  return [...profile, p => halfWidth - p.x, p => halfWidth + p.x];
+}
+
+function getSleeveCut(item, metrics, height) {
+  const style = item.style || 'tshirt';
+  const [x, y] = {
+    croptop: [0.150, 0.746],
+    tshirt: [0.168, 0.725],
+    oversized_tee: [0.189, 0.703],
+    midi_dress: [0.155, 0.741],
+    mini_dress: [0.155, 0.741],
+    tube_dress: [0.130, 0.776],
+    anarkali: [0.214, 0.671],
+    kurta: [0.225, 0.658],
+  }[style] ?? [0.237, 0.649];
+  const shift = metrics.gender === 'male' ? 0.012 : 0;
+  const torsoWidth = height * (style === 'tube_dress' ? 0.128 : 0.147)
+    * (1 + Math.max(0, (metrics.radiiScale?.chest ?? 1) - 1) * 0.35);
+  // The arms slope down in the native pose. Cut across the arm's axis rather than straight down.
+  return p => Math.max(torsoWidth, (x + shift) * height + 0.72 * (p.y - y * height));
 }
 
 export function buildShellGarmentFromModel(
@@ -520,7 +539,7 @@ export function buildShellGarmentFromModel(
   item,
   metrics,
   fitPref = 'regular',
-  { bottomItem = null } = {},
+  { bottomItem = null, bottomShell = null } = {},
 ) {
   const fitEase = FIT_OPTIONS.find(
     fit => fit.id === fitPref
@@ -544,6 +563,10 @@ export function buildShellGarmentFromModel(
 
   const neckCutout =
     getNecklineCutout(item, yMax, heightM);
+  const nativeBody = collectV3Avatar(wrapper)?.body;
+  const sleeveCut = nativeBody && !isBottom
+    ? getSleeveCut(item, metrics, heightM)
+    : null;
 
   const underlayer =
     item.slot === 'top' && bottomItem?.slot === 'bottom'
@@ -554,6 +577,7 @@ export function buildShellGarmentFromModel(
 
   const bottomOffset =
     getShellBaseOffset(bottomStyle, fitEase);
+  const bottomPanel = bottomShell?.getObjectByName('garment-panel');
 
   // Clean UVs: repeat=1 for graphic (centered chest print) & custom images, tiled for weaves/prints
   const pattern = item.pattern || 'cotton';
@@ -583,11 +607,53 @@ export function buildShellGarmentFromModel(
   const group = new THREE.Group();
   group.name = `shell-garment-${item.slot}`;
 
+  const flare = {
+    skirt: 0.057,
+    midi_dress: 0.070,
+    mini_dress: 0.038,
+    tube_dress: 0.025,
+    anarkali: 0.128,
+    kurta: 0.025,
+  }[style];
+  const waistY = isBottom ? yMax : (style === 'kurta' ? 0.634 : 0.601) * heightM;
+  const panel = nativeBody && (flare !== undefined || item.slot === 'dress')
+    ? buildDrapedPanel(wrapper, nativeBody, {
+        hemY: yMin,
+        waistY,
+        flare: (flare ?? 0.055) * heightM,
+        clearanceAt: y => {
+          const allowance = baseOffset + 0.006;
+          if (!underlayer || y < underlayer.yMin) return allowance;
+          const underlayerClearance = bottomOffset + getHemFlare(bottomStyle, y, heightM, sk) + 0.014;
+          const overlap = 1 - THREE.MathUtils.smoothstep(y, underlayer.yMax, underlayer.yMax + 0.024);
+          return allowance + Math.max(0, underlayerClearance - allowance) * overlap;
+        },
+        material: mat,
+        underlayer: bottomShell,
+      })
+    : null;
+  const torsoSpan = Math.max(0.1, yMax - yMin);
+  if (panel) {
+    // Continue the bodice's print onto the panel.
+    if (!isBottom) {
+      const positions = panel.geometry.getAttribute('position');
+      const uvs = panel.geometry.getAttribute('uv');
+      const printWidth = (isSinglePrint ? 0.36 : 0.42) * sk;
+      for (let i = 0; i < positions.count; i++) {
+        uvs.setXY(i, 0.5 + positions.getX(i) / printWidth, (positions.getY(i) - yMin) / torsoSpan);
+      }
+    }
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    group.add(panel);
+    if (isBottom) return group;
+  }
+
   wrapper.updateMatrixWorld(true);
   const pWorld = new THREE.Vector3();
   const nWorld = new THREE.Vector3();
   const normalMat = new THREE.Matrix3();
-  const torsoSpan = Math.max(0.1, yMax - yMin);
+  const surfaceHem = panel ? waistY - 0.012 : yMin;
 
   wrapper.traverse((mesh) => {
     if (!mesh.isMesh || !mesh.geometry) return;
@@ -657,20 +723,25 @@ export function buildShellGarmentFromModel(
         ) * fadeIn * fadeOut * sideFade;
       }
 
-      pWorld.addScaledVector(
-        nWorld, offset
-      ).toArray(worldPts, i * 3);
+      pWorld.addScaledVector(nWorld, offset);
+      if (bottomPanel) clearDrapedPanel(pWorld, bottomPanel, 0.006);
+      if (panel) clearDrapedPanel(pWorld, panel, 0.002, 0.040);
+      pWorld.toArray(worldPts, i * 3);
 
       nWorld.toArray(worldNrms, i * 3);
     }
 
-    const lateralLimit = isBottom ? bottomLimit : maxAbsX;
+    const sideLimit = sleeveCut ?? (isBottom && nativeBody
+      // The native hands pass the hips, with space below for the full trouser legs.
+      ? p => THREE.MathUtils.lerp(heightM * 0.42, Math.max(bottomLimit, heightM * 0.171),
+          THREE.MathUtils.smoothstep(p.y, 0.41 * heightM, 0.49 * heightM))
+      : () => isBottom ? bottomLimit : maxAbsX);
 
     const planes = [
-      (p) => p.y - yMin,
+      (p) => p.y - surfaceHem,
       (p) => yMax - p.y,
-      (p) => lateralLimit - p.x,
-      (p) => lateralLimit + p.x,
+      p => sideLimit(p) - p.x,
+      p => sideLimit(p) + p.x,
     ];
 
     const outPos = [];

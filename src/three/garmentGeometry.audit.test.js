@@ -31,12 +31,15 @@ import {
 import { applyBodyVisibility } from './bodyVisibility';
 import { computeBodyMetrics } from '../utils/bodyMath';
 import { calibrateAvatar } from './bodyCalibration';
-import { measureAvatarCircumferences } from './bodyCircumference';
+import { measureAvatarCircumferences, sliceMeshContours } from './bodyCircumference';
+import { createCollisionBody, inspectBodyGarmentCollision } from './garmentCollision';
 import { buildV3Outfit } from './v3Outfit';
 
 const profiles = [
+  { gender: 'female', heightCm: 160, weightKg: 62, shape: 'balanced' },
   { gender: 'female', heightCm: 155, weightKg: 80 },
   { gender: 'female', heightCm: 155, weightKg: 150 },
+  { gender: 'male', heightCm: 173, weightKg: 62, shape: 'balanced' },
   { gender: 'male', heightCm: 175, weightKg: 80 },
   { gender: 'male', heightCm: 175, weightKg: 150 },
 ];
@@ -276,7 +279,7 @@ describe('V8.2 actual garment geometry baseline', () => {
 
         const metrics = computeBodyMetrics({
           ...profile,
-          shape: 'athletic',
+          shape: profile.shape ?? 'athletic',
         });
 
         applyMorphTargets(root, metrics);
@@ -363,6 +366,19 @@ describe('V8.2 actual garment geometry baseline', () => {
         }
 
         expect(coverage.samples).toBeGreaterThan(0);
+        expect(coverage.uncovered).toBe(0);
+        if (id === 'female-160-62') {
+          const panel = top.getObjectByName('garment-panel');
+          const trousers = bottom.children[0].geometry.clone();
+          trousers.setIndex(Array.from(
+            { length: trousers.getAttribute('position').count }, (_, index) => index,
+          ));
+          try {
+            expect(inspectBodyGarmentCollision(trousers, panel.geometry).intersectionPairs).toBe(0);
+          } finally {
+            trousers.dispose();
+          }
+        }
         expect(after).toEqual(before);
         expect(avatar.garment.visible).toBe(false);
 
@@ -372,4 +388,49 @@ describe('V8.2 actual garment geometry baseline', () => {
       }
     }, 60000);
   }
+});
+
+describe('Day 9 continuous skirt and dress panels', () => {
+  it.each([
+    ['skirt', 'bottom', 0.215, 165, 70],
+    ['midi_dress', 'dress', 0.245, 165, 70],
+    ['anarkali', 'dress', 0.115, 167, 94],
+  ])('wraps both legs in a single %s hem', async (style, slot, hem, heightCm, weightKg) => {
+    const root = cloneGlbScene(await loadAuditGlb(resolve('public/models/female.glb')));
+    let garment;
+    let collisionBody;
+    try {
+      const metrics = computeBodyMetrics({ gender: 'female', heightCm, weightKg, shape: 'balanced' });
+      applyMorphTargets(root, metrics);
+      const avatar = collectV3Avatar(root);
+      const wrapper = normalizeGlbAvatar(root, metrics.heightCm);
+      calibrateAvatar(wrapper, avatar, metrics.measurementsCm);
+      garment = buildShellGarmentFromModel(wrapper, {
+        id: style, slot, style, color: '#843750', pattern: 'linen',
+      }, metrics);
+
+      const panel = garment.getObjectByName('garment-panel');
+      expect(panel).toBeDefined();
+      const geometry = panel.geometry;
+      const positions = geometry.getAttribute('position');
+      const points = Array.from({ length: positions.count }, (_, i) =>
+        new THREE.Vector3().fromBufferAttribute(positions, i));
+      const hemY = hem * heightCm / 100;
+      expect(geometry.boundingBox.min.y).toBeCloseTo(hemY, 5);
+
+      const { contours, rejectedComponents } = sliceMeshContours(points, geometry.index.array, hemY + 0.009);
+      expect(rejectedComponents).toBe(0);
+      expect(contours).toHaveLength(1);
+      expect(contours[0].minX).toBeLessThan(-0.10);
+      expect(contours[0].maxX).toBeGreaterThan(0.10);
+
+      collisionBody = createCollisionBody(wrapper, avatar.body);
+      const collision = inspectBodyGarmentCollision(collisionBody, geometry);
+      expect(collision.intersectionPairs).toBe(0);
+    } finally {
+      collisionBody?.dispose();
+      if (garment) disposeScene(garment);
+      disposeScene(root);
+    }
+  }, 30000);
 });

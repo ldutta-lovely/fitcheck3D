@@ -157,7 +157,10 @@ describe('V3 catalog rendering', () => {
       top,
       fixture.metrics,
       fixture.fitPref,
-      { bottomItem: fixture.selection.bottomItem }
+      {
+        bottomItem: fixture.selection.bottomItem,
+        bottomShell: fixture.buildShell.mock.results[0].value,
+      }
     );
   });
 

@@ -70,6 +70,7 @@ export function buildV3Outfit({
       const garment = (item.slot === 'top'
         ? buildShell(wrapper, item, metrics, fitPref, {
             bottomItem: selection.bottomItem,
+            bottomShell: group.children[0],
           })
         : buildShell(wrapper, item, metrics, fitPref));
 

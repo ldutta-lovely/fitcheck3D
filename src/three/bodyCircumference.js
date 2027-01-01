@@ -186,16 +186,7 @@ export function reconstructContours(segments) {
   return { contours, rejectedComponents };
 }
 
-/**
- * Measure a central closed body cross-section.
- * Separate lateral contours are excluded.
- */
-export function measureMeshSection(
-  points,
-  indices,
-  y,
-  centerX = 0
-) {
+export function sliceMeshSegments(points, indices, y) {
   const segments = [];
 
   for (let i = 0; i < indices.length; i += 3) {
@@ -209,10 +200,19 @@ export function measureMeshSection(
     if (segment) segments.push(segment);
   }
 
-  const {
-    contours,
-    rejectedComponents,
-  } = reconstructContours(segments);
+  return segments;
+}
+
+export function sliceMeshContours(points, indices, y) {
+  return reconstructContours(sliceMeshSegments(points, indices, y));
+}
+
+/**
+ * Measure a central closed body cross-section.
+ * Separate lateral contours are excluded.
+ */
+export function measureMeshSection(points, indices, y, centerX = 0) {
+  const { contours, rejectedComponents } = sliceMeshContours(points, indices, y);
 
   const centralContours = contours.filter(
     (contour) =>
