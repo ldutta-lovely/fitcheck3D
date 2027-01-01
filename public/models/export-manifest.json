@@ -11,7 +11,7 @@
       "asset": "female.glb",
       "binding": "female-garment-binding.json",
       "validation_report": "female-export-validation.json",
-      "sha256": "8c9bbd1bc8adc597ab56d970a595758dbd36ee88902a0c7dfecd481843a07349",
+      "sha256": "d666e5f7f4d59b7c5ece7dd1e66ed6faf1b0610fa58cd0057d0bffe40cef14a9",
       "size_bytes": 15087340,
       "meshes": {
         "body": "FitCheck_Female_V3_Body",
@@ -61,7 +61,8 @@
         "eyebrow_asset": "eyebrow001",
         "eye_asset": "low-poly",
         "visual_validation": "passed",
-        "validation_scope": "Day 7 user-reported manual browser validation"
+        "validation_scope": "Day 7 Chrome front and side review and six-tone material check",
+        "eye_alpha_mode": "MASK"
       },
       "validation_report_scope": "original Day 6 base asset"
     },
@@ -69,7 +70,7 @@
       "asset": "male.glb",
       "binding": "male-garment-binding.json",
       "validation_report": "male-export-validation.json",
-      "sha256": "d3fc6430c5b947dbcaae71e146382d70e309bfe346e443c359cab74e12670f00",
+      "sha256": "36b767c2cedff855c0b99c5aa71074e936ebfdbee6c35b546e876a46372f93cc",
       "size_bytes": 15797812,
       "meshes": {
         "body": "FitCheck_Male_V3_Body",
@@ -119,7 +120,8 @@
         "eyebrow_asset": "eyebrow001",
         "eye_asset": "low-poly",
         "visual_validation": "passed",
-        "validation_scope": "Day 7 user-reported manual browser validation"
+        "validation_scope": "Day 7 Chrome front and side review and six-tone material check",
+        "eye_alpha_mode": "MASK"
       },
       "validation_report_scope": "original Day 6 base asset"
     }
@@ -131,6 +133,6 @@
     "Combined deformation defects may remain",
     "Material channel completeness pending"
   ],
-  "asset_revision": "v3-day07-head-attachments",
-  "updated_at": "2026-12-30T10:20:39.866108+00:00"
+  "asset_revision": "v3-day07-eye-alpha-mask",
+  "updated_at": "2027-01-01T10:17:06.160Z"
 }

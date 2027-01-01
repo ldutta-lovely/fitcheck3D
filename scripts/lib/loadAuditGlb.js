@@ -5,11 +5,7 @@ const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
 const BIN_CHUNK = 0x004e4942;
 
-/**
- * Create an in-memory geometry-only GLB for headless audits.
- * Original model files are never modified.
- */
-export function createGeometryOnlyGlb(input) {
+export function parseGlbChunks(input) {
   const source = Buffer.from(input);
 
   if (
@@ -54,6 +50,16 @@ export function createGeometryOnlyGlb(input) {
   if (!document || !binary) {
     throw new Error('Missing GLB geometry chunks');
   }
+
+  return { document, binary };
+}
+
+/**
+ * Create an in-memory geometry-only GLB for headless audits.
+ * Original model files are never modified.
+ */
+export function createGeometryOnlyGlb(input) {
+  const { document, binary } = parseGlbChunks(input);
 
   for (const mesh of document.meshes || []) {
     for (const primitive of mesh.primitives || []) {

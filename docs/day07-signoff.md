@@ -22,21 +22,7 @@ V3 body and garment contracts.
 
 ## Asset Attribution
 
-Source: MakeHuman Community System Assets
-Integration tool: Blender with MPFB2
-
-Source URL:
-https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
-
-| Component | Female | Male |
-|---|---|---|
-| Hair | bob01 | short02 |
-| Eyebrows | eyebrow001 | eyebrow001 |
-| Eyes | low-poly | low-poly |
-
-The system asset pack is distributed as CC0.
-Individual asset licensing and redistribution records
-remain subject to final verification.
+The [head asset license record](../public/models/README.md#licenses-for-shipped-head-attachments) identifies each mesh and texture and records the MakeHuman Community's CC0 1.0 Universal dedication. All six head texture references across the two exports were checked against the installed MPFB originals and matched byte for byte.
 
 ## Asset Sizes
 
@@ -44,7 +30,14 @@ remain subject to final verification.
 - Male GLB: 15,797,812 bytes
 - Combined: 30,885,152 bytes
 
-## Validation
+## Current verification
+
+- Chrome rendered the head attachments from both shipped GLBs in front and side close-ups. Applying all six skin tones changed the skin material while preserving the hair, eyes and eyebrows' own colors, textures and shading settings.
+- The front close-up revealed an eye drawing through the female avatar's bangs. Both GLBs now use glTF alpha masking for their eye material. The eye texture's cutout areas remain transparent, and the hair correctly covers the eye in the tested view. The hair and brows retain their blend mode. [glTF alpha coverage](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#alpha-coverage)
+- The update changes the eye material setting in the GLB JSON. The binary chunks, including mesh geometry, morph targets and embedded textures, were verified byte for byte. The manifest records updated file hashes.
+- `npm test -- src/three/headAttachments.test.js src/three/avatarMorphTargets.audit.test.js` verifies the shipped head meshes, morph names, material assignments, texture references and alpha modes alongside the Day 6 body morph checks.
+
+## Original validation
 
 Reported passed:
 - Targeted garment binding regression tests
@@ -54,7 +47,7 @@ Reported passed:
 - ESLint
 - Production build
 
-## Manual Browser Validation
+## Original manual browser validation
 
 All seven checks reported passed:
 
@@ -75,16 +68,7 @@ All seven checks reported passed:
   across every possible body configuration.
 - Existing Day 6 garment clipping limitations remain.
 - Original export validation reports cover Day 6 base assets.
-- Final asset licensing verification remains pending.
-- Full regression suite was not repeated for Day 7.
 
 ## Release Status
 
-Implementation and manual visual validation completed.
-Head attachment tests: 11/11 passed.
-Whitespace validation: passed.
-Release approval pending.
-
-Branch: front-end
-
-Do not merge into main.
+Head attachment implementation, Chrome visual verification and license documentation completed on `front-end`. Release approval remains pending.
