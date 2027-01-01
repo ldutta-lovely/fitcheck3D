@@ -363,3 +363,59 @@ function diffLabel(diffCm) {
   if (diffCm <= 6.5) return 'Comfortable';
   return 'Roomy';
 }
+
+// Match the fit and style adjustments in backend/src/services/sizeEngine.js.
+const BRAND_FIT_OFFSETS_CM = { snug: -2, regular: 0, relaxed: 2.5, oversized: 4.5 };
+const BRAND_CHEST_STYLE_OFFSETS_CM = { oversized_tee: -3, kurta: 1.5, blazer: 1.8 };
+const BRAND_SLOT_TOLERANCES_CM = {
+  top: { chest: 1, waist: 3 },
+  bottom: { waist: 1, hip: 1.5 },
+  dress: { chest: 1, waist: 2, hip: 1.5 },
+};
+const FIT_BAR_SCALES = { chest: 4.5, waist: 4, hip: 3.8 };
+
+export function recommendItemSize(metrics, item, fitPref = 'regular', charts) {
+  const { slot, style } = item;
+  const brand = (item.sizeChartBrand || item.brand || '').trim().toLowerCase();
+  const chart = charts?.get(`${slot}:${brand}`) ?? charts?.get(`${slot}:standard`);
+  if (!chart) return recommendSize(metrics, slot, fitPref, style);
+
+  const tolerances = BRAND_SLOT_TOLERANCES_CM[slot];
+  const regions = Object.keys(tolerances);
+  const { chest, waist, hip } = metrics.measurementsCm;
+  const measurements = { chest, waist, hip };
+  const ease = BRAND_FIT_OFFSETS_CM[fitPref] ?? 0;
+  const targets = {
+    chest: chest + ease + (BRAND_CHEST_STYLE_OFFSETS_CM[style] ?? 0),
+    waist: waist + ease * 0.8 + (style === 'palazzo' ? -1 : 0),
+    hip: hip + ease * 0.85,
+  };
+  const covered = regions.every(region => {
+    const ranges = chart.rows.map(row => row.ranges[region]);
+    return measurements[region] >= Math.min(...ranges.map(range => range[0]))
+      && measurements[region] <= Math.max(...ranges.map(range => range[1]));
+  });
+  const [chosen, alternate] = covered ? chart.rows.filter(row => regions.every(region =>
+    row.ranges[region][1] >= targets[region] - tolerances[region]
+  )) : [];
+  const bars = { chest: null, waist: null, hip: null, length: null };
+  for (const [region, scale] of Object.entries(FIT_BAR_SCALES)) {
+    const range = chosen?.ranges[region];
+    if (!range || (slot === 'bottom' && region === 'chest')) continue;
+    const diff = (range[0] + range[1]) / 2 - measurements[region];
+    bars[region] = { score: Math.max(12, Math.min(92, Math.round(50 + diff * scale))), label: diffLabel(diff) };
+  }
+
+  return {
+    size: chosen?.size ?? null,
+    alternateSize: alternate?.size ?? null,
+    status: chosen ? 'estimated_match' : 'out_of_range',
+    confidence: null,
+    chartSource: chart.brand.toLowerCase() === 'standard' ? 'standard' : 'brand',
+    chart,
+    reasons: chosen
+      ? [`Matched to your body measurements with a ${fitPref} fit preference.`]
+      : ['Your measurements and fit preference are outside the available chart.'],
+    bars,
+  };
+}

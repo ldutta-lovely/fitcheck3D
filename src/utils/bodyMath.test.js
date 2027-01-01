@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import day10SizeData from '../../scripts/fixtures/day10-size-data.json';
 
 import {
   cmToFeetInches,
@@ -9,6 +10,7 @@ import {
   getShapeFactors,
   computeBodyMetrics,
   recommendSize,
+  recommendItemSize,
 } from './bodyMath.js';
 
 describe('Height conversion', () => {
@@ -404,5 +406,56 @@ describe('Extended measurement scaling', () => {
 
   it('uses the actual height in BMI calculations', () => {
     expect(computeBMI(90, 20)).toBe(24.7);
+  });
+});
+
+describe('Backend brand sizing', () => {
+  function chartsFor(gender) {
+    return new Map(day10SizeData.charts.filter(chart => chart.gender === gender).map(chart => [
+      `${chart.slot}:${chart.brand.toLowerCase()}`,
+      {
+        brand: chart.brand,
+        rows: chart.rows.map(({ size, chestCm, waistCm, hipCm }) => ({
+          size, ranges: { chest: chestCm, waist: waistCm, hip: hipCm },
+        })),
+      },
+    ]));
+  }
+
+  it.each([
+    ['female', 'Anouk', 'kurta', 95, 79, 'relaxed'],
+    ['male', 'Snitch', 'oversized_tee', 103, 85, 'oversized'],
+  ])('uses the %s chart and fit offsets', (gender, brand, style, chest, waist, fit) => {
+    const metrics = { gender, measurementsCm: { chest, waist, hip: 100 } };
+    const garment = { brand, style, slot: 'top' };
+    const charts = chartsFor(gender);
+    expect(recommendItemSize(metrics, garment, 'regular', charts)).toMatchObject({
+      size: 'M', alternateSize: 'L', chartSource: 'brand', chart: { brand }, confidence: null,
+    });
+    expect(recommendItemSize(metrics, garment, fit, charts)).toMatchObject({ size: 'L', alternateSize: 'XL' });
+  });
+
+  it('prefers the product chart alias and labels the Standard fallback separately', () => {
+    const metrics = { gender: 'male', measurementsCm: { chest: 103, waist: 85, hip: 100 } };
+    const charts = chartsFor('male');
+    expect(recommendItemSize(metrics, { brand: 'Seller', sizeChartBrand: 'Snitch', slot: 'top', style: 'oversized_tee' }, 'regular', charts))
+      .toMatchObject({ chartSource: 'brand', chart: { brand: 'Snitch' }, size: 'M' });
+    const trousers = { brand: 'Jack & Jones', slot: 'bottom', style: 'trousers' };
+    expect(recommendItemSize(metrics, trousers, 'regular', charts)).toMatchObject({
+      chartSource: 'standard', chart: { brand: 'Standard' }, size: '32', bars: { chest: null },
+    });
+    expect(recommendItemSize({ ...metrics, measurementsIn: { waist: 33 } }, trousers, 'regular', null))
+      .toMatchObject({ chartSource: 'generic' });
+  });
+
+  it.each([
+    [72, 79, 'regular'],
+    [138, 110, 'snug'],
+    [117, 102, 'oversized'],
+  ])('reports no suitable size for chest %s and waist %s with %s fit', (chest, waist, fit) => {
+    const metrics = { gender: 'female', measurementsCm: { chest, waist, hip: 100 } };
+    const result = recommendItemSize(metrics, { brand: 'Anouk', slot: 'top', style: 'kurta' }, fit, chartsFor('female'));
+    expect(result).toMatchObject({ chartSource: 'brand', status: 'out_of_range', size: null, alternateSize: null });
+    expect(Object.values(result.bars).every(bar => bar === null)).toBe(true);
   });
 });

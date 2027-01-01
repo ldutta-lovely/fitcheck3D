@@ -20,7 +20,7 @@ import { Spinner, ViewLoadError, ViewSkeleton } from './components/resilience/Lo
 import { loadLocalGlbFile } from './three/glbAvatar';
 import { CATALOG_ITEMS, DEFAULT_OUTFITS } from './data/catalog';
 import { FIT_OPTIONS, SKIN_TONES, STORE_MODELS } from './types/schema';
-import { cmToFeetInches, computeBodyMetrics, recommendSize } from './utils/bodyMath';
+import { cmToFeetInches, computeBodyMetrics, recommendItemSize } from './utils/bodyMath';
 import {
   clearClickLog,
   deleteLook,
@@ -305,6 +305,26 @@ export default function App() {
     [gender, heightCm, weightKg, shape, customMeasurements]
   );
 
+  const [chartData, setChartData] = useState(null);
+  const sizeCharts = chartData?.gender === gender ? chartData.charts : null;
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    import('./utils/catalogApi')
+      .then(({ fetchSizeCharts }) => fetchSizeCharts(gender, controller.signal))
+      .then(charts => {
+        if (!controller.signal.aborted) setChartData({ gender, charts });
+      })
+      .catch(() => {
+        // Keep the generic estimate available when public charts cannot load.
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [gender]);
+
   const skinTone = useMemo(
     () => SKIN_TONES.find((t) => t.id === skinToneId) || SKIN_TONES[2],
     [skinToneId]
@@ -313,8 +333,8 @@ export default function App() {
   const quickRec = useMemo(() => {
     const focus = activeOutfitMode === 'dress' && dressItem ? dressItem : topItem;
     if (!focus) return null;
-    return recommendSize(metrics, focus.slot, fitPref, focus.style);
-  }, [metrics, activeOutfitMode, dressItem, topItem, fitPref]);
+    return recommendItemSize(metrics, focus, fitPref, sizeCharts);
+  }, [metrics, activeOutfitMode, dressItem, topItem, fitPref, sizeCharts]);
 
   const handleGenderChange = (nextGender) => {
     if (nextGender === gender) return;
@@ -735,6 +755,7 @@ export default function App() {
             <OutfitPanel
               gender={gender}
               metrics={metrics}
+              sizeCharts={sizeCharts}
               activeOutfitMode={activeOutfitMode}
               topItem={topItem}
               bottomItem={bottomItem}
@@ -783,6 +804,7 @@ export default function App() {
                 key={gender}
                 gender={gender}
                 metrics={metrics}
+                sizeCharts={sizeCharts}
                 fitPref={fitPref}
                 partnerConfig={partnerConfig}
                 equippedIds={equippedIds}
@@ -846,6 +868,7 @@ export default function App() {
                 <OutfitPanel
                   gender={gender}
                   metrics={metrics}
+                  sizeCharts={sizeCharts}
                   activeOutfitMode={activeOutfitMode}
                   topItem={topItem}
                   bottomItem={bottomItem}

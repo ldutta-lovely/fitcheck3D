@@ -19,7 +19,7 @@ npm run dev
 
 *(On Windows PowerShell if `npm` scripts are restricted by execution policy, use `npm.cmd run dev`.)*
 
-For the live catalog, start the backend on port 4000 or configure a deployed API origin. [Catalog setup and verification](docs/day11-signoff.md)
+For the live catalog and brand size charts, start the backend on port 4000 or configure a deployed API origin. [Catalog setup](docs/day11-signoff.md) · [Brand sizing setup](docs/day12-signoff.md)
 
 ## Testing and Code Quality
 

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 const proxy = {
-  '/api/catalog': {
+  '^/api/(catalog|size-charts)(/|\\?|$)': {
     target: process.env.FITCHECK_CATALOG_PROXY_TARGET || 'http://127.0.0.1:4000',
     changeOrigin: true,
   },

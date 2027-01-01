@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../mocks/day05BackendApi.json';
 import { getItemPurchaseLink } from './affiliate';
-import { catalogUrl, fetchCatalogItem, fetchCatalogPage } from './catalogApi';
+import { catalogUrl, fetchCatalogItem, fetchCatalogPage, fetchSizeCharts } from './catalogApi';
 
 const options = { gender: 'female', page: 1 };
 const requestUrl = '/api/catalog?gender=female&page=1&limit=24';
@@ -33,7 +33,7 @@ describe('live catalog API', () => {
     expect(pagination).toEqual(dressPage.pagination);
     expect(item).toMatchObject({
       id: raw.id, gender: 'female', slot: 'dress', style: 'midi_dress',
-      price: raw.priceInr, mrp: raw.mrpInr, url: raw.productUrl, thumbnailUrl: null,
+      price: raw.priceInr, mrp: raw.mrpInr, url: raw.productUrl, thumbnailUrl: null, sizeChartBrand: 'H&M',
     });
     expect(getItemPurchaseLink(item)).toEqual({ url: raw.affiliateUrl, method: raw.affiliateMethod });
   });
@@ -68,5 +68,27 @@ describe('live catalog API', () => {
     await expect(fetchCatalogPage(requestUrl, options)).rejects.toThrow('HTTP 503');
     serve(dressPage);
     await expect(fetchCatalogPage(requestUrl, { ...options, gender: 'male' })).rejects.toThrow('Invalid catalog item');
+  });
+});
+
+describe('public size charts', () => {
+  it('scopes and sorts rows and omits incomplete sizing data and unsafe chart links', async () => {
+    const medium = {
+      brand: 'Anouk', gender: 'female', slot: 'top', sizeLabel: 'M',
+      chestMinCm: 91, chestMaxCm: 96, waistMinCm: 76, waistMaxCm: 81,
+      sourceUrl: 'javascript:alert(0)',
+    };
+    const small = { ...medium, sizeLabel: 'S', chestMinCm: 86, chestMaxCm: 90, waistMinCm: 71, waistMaxCm: 75 };
+    const request = serve({ rows: [medium, small, { ...medium, gender: 'male' }, { ...medium, brand: 'Libas', chestMaxCm: null }] });
+    const { signal } = new AbortController();
+    const charts = await fetchSizeCharts('female', signal);
+    expect(request.mock.calls[0][0]).toMatch(/\/api\/size-charts\?gender=female$/);
+    expect(request.mock.calls[0][1].signal).toBe(signal);
+    expect(charts).toEqual(new Map([['top:anouk', {
+      brand: 'Anouk', sourceUrl: null, rows: [
+        { size: 'S', ranges: { chest: [86, 90], waist: [71, 75], hip: null } },
+        { size: 'M', ranges: { chest: [91, 96], waist: [76, 81], hip: null } },
+      ],
+    }]]));
   });
 });

@@ -8,7 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { COLOR_SWATCHES, FIT_OPTIONS, GARMENT_STYLES, PATTERNS, PLATFORMS } from '../types/schema';
-import { recommendSize } from '../utils/bodyMath';
+import { recommendItemSize } from '../utils/bodyMath';
 import { getItemPurchaseLink } from '../utils/affiliate';
 
 function FitBar({ label, info }) {
@@ -29,9 +29,45 @@ function FitBar({ label, info }) {
   );
 }
 
+function SizeChart({ chart, size }) {
+  if (!chart) return <p className="mt-2 text-[11px] text-[#5b6961]">Generic size guide</p>;
+  const columns = [['chest', 'Chest / Bust'], ['waist', 'Waist'], ['hip', 'Hip']]
+    .filter(([region]) => chart.rows.some(row => row.ranges[region]));
+  return (
+    <details className="mt-2 rounded-lg border border-[#c8d8ce] bg-white/70 px-2.5 text-[11px] text-[#3f4f46]">
+      <summary tabIndex={0} className="cursor-pointer py-2 font-semibold">{chart.brand} size chart</summary>
+      <table className="w-full table-fixed border-collapse text-left">
+        <caption className="pb-1 text-left">Body measurements in cm</caption>
+        <thead>
+          <tr className="border-b border-[#c8d8ce]">
+            <th scope="col" className="py-1">Size</th>
+            {columns.map(([region, label]) => <th key={region} scope="col" className="py-1">{label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {chart.rows.map((row, index) => (
+            <tr key={`${row.size}-${index}`} className={row.size === size ? 'bg-[#e5efe9] font-semibold' : ''}>
+              <th scope="row" className="py-1">{row.size}</th>
+              {columns.map(([region]) => (
+                <td key={region}>{row.ranges[region]?.join('–') ?? '—'}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {chart.sourceUrl && (
+        <a className="inline-block py-2 underline" href={chart.sourceUrl} target="_blank" rel="noopener noreferrer">
+          Retailer size guide <span className="sr-only">(opens in a new tab)</span>
+        </a>
+      )}
+    </details>
+  );
+}
+
 export default function OutfitPanel({
   gender,
   metrics,
+  sizeCharts,
   activeOutfitMode,
   topItem,
   bottomItem,
@@ -53,9 +89,9 @@ export default function OutfitPanel({
   const [focusSlot, setFocusSlot] = useState('top'); // 'top' | 'bottom'
   const saveLookButton = useRef(null);
 
-  const topRec = topItem ? recommendSize(metrics, 'top', fitPref, topItem.style) : null;
-  const bottomRec = bottomItem ? recommendSize(metrics, 'bottom', fitPref, bottomItem.style) : null;
-  const dressRec = dressItem ? recommendSize(metrics, 'dress', fitPref, dressItem.style) : null;
+  const topRec = topItem ? recommendItemSize(metrics, topItem, fitPref, sizeCharts) : null;
+  const bottomRec = bottomItem ? recommendItemSize(metrics, bottomItem, fitPref, sizeCharts) : null;
+  const dressRec = dressItem ? recommendItemSize(metrics, dressItem, fitPref, sizeCharts) : null;
 
   const effectiveFocusSlot =
     activeOutfitMode === 'dress'
@@ -135,7 +171,7 @@ export default function OutfitPanel({
       <div className="panel-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* RECOMMENDED SIZE HERO CARD */}
         {activeRec && focusItem && (
-          <section className="rounded-xl border border-[#d5e0d9] bg-[#f0f5f2] p-3.5">
+          <section aria-label="Size recommendation" className="rounded-xl border border-[#d5e0d9] bg-[#f0f5f2] p-3.5">
             {activeOutfitMode === 'separates' && topRec && bottomRec && (
               <div className="mb-2.5 flex rounded-lg border border-[#c8d8ce] bg-white/75 p-0.5 text-[10px] font-bold">
                 <button
@@ -171,7 +207,7 @@ export default function OutfitPanel({
                   <Sparkles aria-hidden="true" className="h-3 w-3" />
                   Estimated Size
                 </div>
-                <div className="mt-1 flex items-baseline gap-2">
+                <div role="status" className="mt-1 flex items-baseline gap-2">
                   <span className="font-display text-3xl leading-none text-[#1a1917]">
                     {activeRec.size ?? 'No matching size'}
                   </span>
@@ -182,10 +218,14 @@ export default function OutfitPanel({
                   )}
                 </div>
               </div>
-              <div className="rounded-full bg-[#4a6b5b] px-2.5 py-1 text-[10px] font-bold text-white">
-                {activeRec.status === 'out_of_range' ? 'Outside chart' : 'Estimate'}
-              </div>
+              {activeRec.status === 'out_of_range' && (
+                <div className="shrink-0 rounded-full bg-[#4a6b5b] px-2.5 py-1 text-[10px] font-bold text-white">
+                  Outside chart
+                </div>
+              )}
             </div>
+
+            <SizeChart chart={activeRec.chart} size={activeRec.size} />
 
             <div className="mt-3 space-y-2">
               <FitBar label="Chest / Bust" info={activeRec.bars.chest} />

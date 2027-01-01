@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Search, Sparkles, Star } from 'lucide-react';
 import { PLATFORMS } from '../types/schema';
-import { cmToFeetInches, recommendSize } from '../utils/bodyMath';
+import { cmToFeetInches, recommendItemSize } from '../utils/bodyMath';
 import { getItemPurchaseLink } from '../utils/affiliate';
 import { catalogUrl, fetchCatalogPage } from '../utils/catalogApi';
 
@@ -28,6 +28,7 @@ function CatalogSkeleton() {
 export default function CatalogView({
   gender,
   metrics,
+  sizeCharts,
   fitPref,
   partnerConfig,
   equippedIds,
@@ -202,7 +203,7 @@ export default function CatalogView({
         {items.length > 0 && <div className={gridClass}>
           {items.map((item) => {
             const p = PLATFORMS[item.platform] || PLATFORMS.other;
-            const rec = recommendSize(metrics, item.slot, fitPref, item.style);
+            const rec = recommendItemSize(metrics, item, fitPref, sizeCharts);
             const aff = getItemPurchaseLink(item, partnerConfig);
             const isEquipped = equippedIds.includes(item.id);
             const estEarn = Math.round((item.price * item.commissionRate) / 100);

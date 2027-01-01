@@ -3,7 +3,9 @@ import { isValidProductUrl } from './affiliate';
 
 export const CATALOG_PAGE_SIZE = 24;
 
-const catalogPath = `${(import.meta.env.VITE_CATALOG_API_ORIGIN || '').trim().replace(/\/+$/, '')}/api/catalog`;
+const apiOrigin = (import.meta.env.VITE_CATALOG_API_ORIGIN || '').trim().replace(/\/+$/, '');
+const catalogPath = `${apiOrigin}/api/catalog`;
+const chartRegions = { top: ['chest', 'waist'], bottom: ['waist', 'hip'], dress: ['chest', 'waist', 'hip'] };
 
 export function catalogUrl({ gender, platform, slot, query, page }) {
   const params = new URLSearchParams({ gender, page, limit: CATALOG_PAGE_SIZE });
@@ -43,6 +45,7 @@ function normalizeItem(raw, gender) {
     url,
     price,
     brand: typeof raw.brand === 'string' ? raw.brand : '',
+    sizeChartBrand: typeof raw.sizeChartBrand === 'string' ? raw.sizeChartBrand.trim() : '',
     fabric: typeof raw.fabric === 'string' ? raw.fabric : '',
     platform: Object.hasOwn(PLATFORMS, raw.platform) ? raw.platform : 'other',
     color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : '#4b6e8c',
@@ -79,4 +82,40 @@ export async function fetchCatalogItem(id, { gender, slot, signal }) {
   const item = normalizeItem(payload?.item, gender);
   if (item.id !== id || item.slot !== slot) throw new Error('Unexpected catalog item');
   return item;
+}
+
+export async function fetchSizeCharts(gender, signal) {
+  const payload = await fetchJson(`${apiOrigin}/api/size-charts?${new URLSearchParams({ gender })}`, signal);
+  if (!Array.isArray(payload?.rows)) throw new Error('Invalid size charts response');
+
+  const charts = new Map();
+  for (const raw of payload.rows) {
+    if (raw?.gender !== gender || !Object.hasOwn(chartRegions, raw.slot)
+      || typeof raw.brand !== 'string' || !raw.brand.trim()
+      || typeof raw.sizeLabel !== 'string' || !raw.sizeLabel.trim()) continue;
+
+    const ranges = Object.fromEntries(['chest', 'waist', 'hip'].map(region => {
+      const min = raw[`${region}MinCm`];
+      const max = raw[`${region}MaxCm`];
+      return [region, Number.isFinite(min) && min > 0 && Number.isFinite(max) && max >= min
+        ? [min, max] : null];
+    }));
+    if (chartRegions[raw.slot].some(region => !ranges[region])) continue;
+
+    const brand = raw.brand.trim();
+    const key = `${raw.slot}:${brand.toLowerCase()}`;
+    if (!charts.has(key)) {
+      charts.set(key, {
+        brand,
+        sourceUrl: /^https:\/\//i.test(raw.sourceUrl) ? publicUrl(raw.sourceUrl) : null,
+        rows: [],
+      });
+    }
+    charts.get(key).rows.push({ size: raw.sizeLabel.trim(), ranges });
+  }
+  for (const [key, chart] of charts) {
+    const region = chartRegions[key.split(':', 1)[0]][0];
+    chart.rows.sort((a, b) => a.ranges[region][0] - b.ranges[region][0]);
+  }
+  return charts;
 }
