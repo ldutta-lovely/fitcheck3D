@@ -99,6 +99,12 @@ export const PLATFORMS = {
     validationDays: 45,
     domainHint: 'meesho.com',
   },
+  ajio: {
+    id: 'ajio',
+    name: 'AJIO',
+    color: '#28465b',
+    bg: '#edf4f7',
+  },
   other: {
     id: 'other',
     name: 'Partner Store',

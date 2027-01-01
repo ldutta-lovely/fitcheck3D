@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fixture from '../mocks/day05BackendApi.json';
+import { getItemPurchaseLink } from './affiliate';
+import { catalogUrl, fetchCatalogItem, fetchCatalogPage } from './catalogApi';
+
+const options = { gender: 'female', page: 1 };
+const requestUrl = '/api/catalog?gender=female&page=1&limit=24';
+const dressPage = fixture.cases.catalogDress.response.body;
+
+function serve(body, status = 200) {
+  const request = vi.fn(async () => Response.json(body, { status }));
+  vi.stubGlobal('fetch', request);
+  return request;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('live catalog API', () => {
+  it('encodes the filters and only includes the backend search and paging fields', () => {
+    const url = catalogUrl({ gender: 'male', platform: 'amazon', slot: 'top', query: 'H&M + linen', page: 2 });
+    expect(Object.fromEntries(new URL(url, 'https://example.com').searchParams)).toEqual({
+      gender: 'male', platform: 'amazon', slot: 'top', q: 'H&M + linen', page: '2', limit: '24',
+    });
+    expect(catalogUrl({ ...options, platform: 'all', slot: 'all', query: '' }).endsWith(requestUrl)).toBe(true);
+  });
+
+  it('maps a backend dress into the studio item shape and retains the backend purchase link', async () => {
+    const request = serve(dressPage);
+    const { signal } = new AbortController();
+    const { items: [item], pagination } = await fetchCatalogPage(requestUrl, { ...options, signal });
+    const [raw] = dressPage.items;
+    expect(request).toHaveBeenCalledWith(requestUrl, { headers: { Accept: 'application/json' }, signal });
+    expect(pagination).toEqual(dressPage.pagination);
+    expect(item).toMatchObject({
+      id: raw.id, gender: 'female', slot: 'dress', style: 'midi_dress',
+      price: raw.priceInr, mrp: raw.mrpInr, url: raw.productUrl, thumbnailUrl: null,
+    });
+    expect(getItemPurchaseLink(item)).toEqual({ url: raw.affiliateUrl, method: raw.affiliateMethod });
+  });
+
+  it('handles null display fields and unsafe optional links without replacing the product price', async () => {
+    const raw = {
+      ...dressPage.items[0], priceInr: 0, brand: null, fabric: null, rating: null, mrpInr: null,
+      imageUrl: 'https://user:password@example.com/image.png', affiliateUrl: 'javascript:alert(0)',
+      affiliateMethod: null,
+    };
+    serve({ ...dressPage, items: [raw] });
+    const { items: [item] } = await fetchCatalogPage(requestUrl, options);
+    expect(item).toMatchObject({
+      price: 0, brand: '', fabric: '', rating: null, mrp: null, thumbnailUrl: null, affiliateUrl: raw.productUrl,
+    });
+  });
+
+  it('restores a shared catalog item only in its matching studio slot', async () => {
+    const [raw] = dressPage.items;
+    const request = serve({ item: raw });
+    await expect(fetchCatalogItem(raw.id, { gender: 'female', slot: 'dress' }))
+      .resolves.toMatchObject({ id: raw.id, style: 'midi_dress' });
+    expect(request.mock.calls[0][0]).toMatch(new RegExp(`/api/catalog/${raw.id}$`));
+    await expect(fetchCatalogItem(raw.id, { gender: 'female', slot: 'bottom' }))
+      .rejects.toThrow('Unexpected catalog item');
+  });
+
+  it('distinguishes an empty page, a request error, and a response with the wrong avatar', async () => {
+    serve(fixture.cases.catalogEmpty.response.body);
+    await expect(fetchCatalogPage(requestUrl, options)).resolves.toMatchObject({ items: [], pagination: { total: 0 } });
+    serve({ error: 'Unavailable' }, 503);
+    await expect(fetchCatalogPage(requestUrl, options)).rejects.toThrow('HTTP 503');
+    serve(dressPage);
+    await expect(fetchCatalogPage(requestUrl, { ...options, gender: 'male' })).rejects.toThrow('Invalid catalog item');
+  });
+});

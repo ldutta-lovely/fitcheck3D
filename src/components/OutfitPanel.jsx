@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { COLOR_SWATCHES, FIT_OPTIONS, GARMENT_STYLES, PATTERNS, PLATFORMS } from '../types/schema';
 import { recommendSize } from '../utils/bodyMath';
-import { buildAffiliateUrl } from '../utils/affiliate';
+import { getItemPurchaseLink } from '../utils/affiliate';
 
 function FitBar({ label, info }) {
   if (!info) return null;
@@ -253,7 +253,7 @@ export default function OutfitPanel({
 
           {activeItems.map(({ item, rec }) => {
             const p = PLATFORMS[item.platform] || PLATFORMS.other;
-            const aff = buildAffiliateUrl(item.url, item.platform, partnerConfig);
+            const aff = getItemPurchaseLink(item, partnerConfig);
             const estEarn = Math.round(((item.price || 0) * (item.commissionRate ?? p.defaultRate)) / 100);
 
             return (

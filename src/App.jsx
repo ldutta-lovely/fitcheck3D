@@ -155,6 +155,34 @@ export default function App() {
       getItemById(DEFAULT_OUTFITS.female.dressId)
   );
 
+  useEffect(() => {
+    if (gender !== init.gender) return;
+    const defaults = DEFAULT_OUTFITS[gender];
+    const selections = [
+      { id: init.topId, slot: 'top', setItem: setTopItem, defaultId: defaults.topId },
+      { id: init.bottomId, slot: 'bottom', setItem: setBottomItem, defaultId: defaults.bottomId },
+      ...(gender === 'female' ? [{ id: init.dressId, slot: 'dress', setItem: setDressItem, defaultId: defaults.dressId }] : []),
+    ];
+    const requests = selections.filter(({ id }) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id));
+    if (!requests.length) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    import('./utils/catalogApi').then(({ fetchCatalogItem }) => {
+      if (controller.signal.aborted) return;
+      return Promise.allSettled(requests.map(async ({ id, slot, defaultId, setItem }) => {
+        const fallback = getItemById(defaultId);
+        const item = await fetchCatalogItem(id, { gender, slot, signal: controller.signal });
+        if (!controller.signal.aborted) setItem(previous => previous === fallback ? item : previous);
+      }));
+    }).catch(() => {
+      // Keep studio defaults when the linked product or catalog is unavailable.
+    }).finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [gender, init]);
+
   const [cameraPreset, setCameraPreset] = useState('front');
   const [cameraRevision, setCameraRevision] = useState(0);
   const [compareMode, setCompareMode] = useState(false);
@@ -752,6 +780,7 @@ export default function App() {
           <AppErrorBoundary fallback={<ViewLoadError heading="The catalog didn't load" onBack={() => setActiveView('studio')} />}>
             <Suspense fallback={<ViewSkeleton />}>
               <CatalogView
+                key={gender}
                 gender={gender}
                 metrics={metrics}
                 fitPref={fitPref}

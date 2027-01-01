@@ -7,7 +7,7 @@ Interactive 3D try-on web app built with **React + Vite + Tailwind CSS + Three.j
 - **Automatic BMI & Measurements Estimator (`src/utils/bodyMath.js`)**: Calculates BMI with neutral, appearance-focused framing, estimates Bust/Chest, Waist, Hip, Shoulder, and recommends sizes (`XS`–`3XL`) with fit breakdown bars.
 - **Parametric 3D Garments (`src/three/garmentGeometry.js`)**: Clothes (`T-Shirt`, `Oversized Tee`, `Shirt`, `Kurta`, `Hoodie`, `Crop Top`, `Blazer`, `Jeans`, `Trousers`, `Palazzo`, `Skirt`, `Joggers`, `Shorts`, `Midi Dress`, `Anarkali`) sample the body cross-sections directly so outfits fit every size without clipping, with procedural fabric textures & live fit ease (`Snug` / `Regular` / `Relaxed` / `Oversized`).
 - **Compare vs. Store Model**: Side-by-side comparison against a translucent typical catalog model so shoppers instantly see height & proportion differences.
-- **Curated Affiliate Catalog**: Filterable demo feed across **Myntra, Amazon India, Flipkart, and Meesho** showing live recommended size per item.
+- **Affiliate Catalog**: Browse the backend's product feed by retailer and category, with estimated sizes and 3D try-on for the selected avatar.
 - **Paste-a-Link Converter**: Detects retailer, parses garment category/color/style from the URL slug, rewrites it into a tracked affiliate deep-link, optionally wraps a product screenshot onto the 3D garment, and puts it directly on your model.
 - **Partner Console**: Store your own Amazon Associates tag, Cuelinks PID, Admitad code, and Meesho Creator ID (saved in `localStorage`) and review outbound click & estimated commission logs.
 
@@ -18,6 +18,8 @@ npm run dev
 ```
 
 *(On Windows PowerShell if `npm` scripts are restricted by execution policy, use `npm.cmd run dev`.)*
+
+For the live catalog, start the backend on port 4000 or configure a deployed API origin. [Catalog setup and verification](docs/day11-signoff.md)
 
 ## Testing and Code Quality
 

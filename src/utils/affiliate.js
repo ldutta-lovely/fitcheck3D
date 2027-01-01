@@ -55,6 +55,13 @@ export function isValidProductUrl(rawUrl) {
   return parseSafeHttpUrl(rawUrl) !== null;
 }
 
+export function getItemPurchaseLink(item, partnerConfig) {
+  if (/^https?:\/\//i.test(item.affiliateUrl) && isValidProductUrl(item.affiliateUrl)) {
+    return { url: item.affiliateUrl, method: item.affiliateMethod || 'Retailer link' };
+  }
+  return buildAffiliateUrl(item.url, item.platform, partnerConfig);
+}
+
 export function loadPartnerConfig() {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
@@ -453,7 +460,7 @@ export function loadClickLog() {
 export function recordAffiliateClick(item, size) {
   const defaultRate = PLATFORMS[item.platform]?.defaultRate ?? PLATFORMS.other.defaultRate;
   const rate = item.commissionRate ?? defaultRate;
-  const estCommission = Math.round(((item.price || 799) * rate) / 100);
+  const estCommission = Math.round(((item.price ?? 0) * rate) / 100);
   const entry = {
     id: `clk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: item.title,
