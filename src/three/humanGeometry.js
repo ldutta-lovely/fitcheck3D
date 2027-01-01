@@ -460,9 +460,6 @@ export function buildHumanGroup(metrics, skinTone, options = {}) {
 
   const mDef = metrics.muscleDef ?? 0.5;
   const softF = metrics.softFactor ?? 0;
-  const skinFinish = {
-    roughness: 0.60 + softF * 0.08,
-  };
 
   const skinMat = isGhost
     ? new THREE.MeshStandardMaterial({
@@ -473,12 +470,11 @@ export function buildHumanGroup(metrics, skinTone, options = {}) {
         opacity: 0.28,
         depthWrite: false,
       })
-    : createStudioSkinMaterial(skinTone, skinFinish);
+    : createStudioSkinMaterial(skinTone);
 
   const torsoSkinMat = isGhost
     ? skinMat
     : createStudioSkinMaterial(skinTone, {
-        ...skinFinish,
         bumpMap: createTorsoAnatomyBumpMap(metrics.gender),
         bumpScale: mDef * (isF ? 0.0038 : 0.0095),
       });

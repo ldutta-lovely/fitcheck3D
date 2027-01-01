@@ -262,7 +262,7 @@ export default function FitViewport({
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    renderer.toneMappingExposure = 0.94;
     container.appendChild(renderer.domElement);
 
     // Subtle studio environment reflection map for natural skin & fabric sheen
@@ -270,7 +270,7 @@ export default function FitViewport({
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.34;
+    scene.environmentIntensity = 0.46;
     roomEnv.dispose();
 
     const handleContextLost = (e) => {
@@ -293,12 +293,12 @@ export default function FitViewport({
     controls.maxPolarAngle = Math.PI * 0.5;
     controls.enablePan = false;
 
-    // Soft editorial three-point studio lighting
-    const hemi = new THREE.HemisphereLight('#fffdf9', '#d5cfc8', 0.80);
+    // Room fill keeps shadowed skin and fabric readable from the side.
+    const hemi = new THREE.HemisphereLight('#fffdf9', '#e3ddd6', 0.72);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#fff8f2', 1.30);
-    keyLight.position.set(2.4, 3.9, 3.1);
+    const keyLight = new THREE.DirectionalLight('#fffaf5', 1.15);
+    keyLight.position.set(2.4, 3.2, 3.8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
     keyLight.shadow.mapSize.height = 2048;
@@ -312,12 +312,12 @@ export default function FitViewport({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight('#eaf2ff', 0.55);
-    rimLight.position.set(-2.6, 2.4, -2.5);
+    const rimLight = new THREE.DirectionalLight('#f2f5ff', 0.60);
+    rimLight.position.set(-2.6, 2.6, -2.7);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight('#f4f7ff', 0.78);
-    fillLight.position.set(-2.2, 1.3, 2.4);
+    const fillLight = new THREE.DirectionalLight('#fafaff', 0.94);
+    fillLight.position.set(-2.05, 1.7, 3.1);
     scene.add(fillLight);
 
     // Seamless cyclorama floor + circular studio podium
@@ -326,6 +326,8 @@ export default function FitViewport({
       new THREE.MeshStandardMaterial({ color: '#ebe4d9', roughness: 0.96 })
     );
     floor.rotation.x = -Math.PI / 2;
+    // The podium top is at y = 0. Keep the floor below it to avoid depth fighting.
+    floor.position.y = -0.002;
     floor.receiveShadow = true;
     scene.add(floor);
 

@@ -1,75 +1,47 @@
 # Day 8 — Studio Lighting and Skin Polish
 
-## Implementation
+## Studio lighting
 
-- Rebalanced studio lighting.
-- Introduced shared tone-aware skin materials.
-- Integrated GLB and procedural rendering paths.
-- Corrected Fair skin colour and synchronized UI swatch.
-- Preserved head attachments and garment materials.
-- Preserved comparison mode and anatomical bump mapping.
+The key sits lower and nearer the front to soften the overhead shadows. A stronger fill and brighter room reflections lift the shadowed side, and the rim separates the avatar from the studio backdrop. The slight exposure reduction preserves highlight detail.
 
-## Final Lighting
+The floor sits slightly below the podium top so the two surfaces render without striped overlap in low-angle views.
 
-| Parameter | Final |
-|---|---:|
-| ACES exposure | 0.95 |
-| RoomEnvironment | 0.34 |
-| Hemisphere | 0.80 |
-| Key | 1.30 |
-| Fill | 0.78 |
-| Rim | 0.55 |
+| Setting | Previous | Tuned |
+| --- | ---: | ---: |
+| ACES exposure | 0.95 | 0.94 |
+| RoomEnvironment intensity | 0.34 | 0.46 |
+| Hemisphere intensity | 0.80 | 0.72 |
+| Key intensity | 1.30 | 1.15 |
+| Fill intensity | 0.78 | 0.94 |
+| Rim intensity | 0.55 | 0.60 |
 
-## Final Skin Palette
+## Skin finish
 
-| Tone | Colour | GLB Roughness | Sheen |
-|---|---|---:|---:|
-| Fair | #e3c1a9 | 0.72 | 0.04 |
-| Light Warm | #dfb997 | 0.70 | 0.05 |
-| Wheatish | #c89b74 | 0.68 | 0.07 |
-| Medium Tan | #ad7d55 | 0.66 | 0.08 |
-| Deep Brown | #835838 | 0.64 | 0.10 |
-| Rich Dark | #5d3b26 | 0.62 | 0.12 |
+The selected swatch supplies the skin color and sheen tint. The built-in GLBs and procedural fallback now share a roughness of 0.70, sheen of 0.06, sheen roughness of 0.93, and specular intensity of 0.85. Metalness and clearcoat remain zero. This gives every tone the same finish while keeping the existing color palette. The procedural torso retains its anatomical bump map.
 
-Metalness: 0
-Clearcoat: 0
-Sheen roughness: 0.90
-Clearcoat roughness: 0.90
+| Tone | Base color |
+| --- | --- |
+| Fair | `#e3c1a9` |
+| Light Warm | `#dfb997` |
+| Wheatish | `#c89b74` |
+| Medium Tan | `#ad7d55` |
+| Deep Brown | `#835838` |
+| Rich Dark | `#5d3b26` |
 
-Procedural roughness override: 0.60 to 0.68.
+## Verification
 
-## Visual Validation
+The Chrome audit uses the production build and the six controls in the Body Profile panel. It confirms each built-in GLB is active, selects every tone, and captures all 12 avatar-and-tone combinations in Fit Close. It also captures Side views for Fair and Rich Dark on both avatars. Captures are written to `reports/browser-audit/skin-tones/`.
 
-- Initial two-avatar validation: 16/16 reported passed.
-- Fair skin appearance subsequently reopened.
-- Lighting and reflectivity refined.
-- Fair colour corrected.
-- Final six-tone visual comparison: user-reported PASS.
+The final review found six distinct tones on each avatar in the expected brightness order. The Rich Dark neck shadows were brighter than the baseline on both avatars, and the striped podium overlap disappeared from the side views.
 
-## Automated Validation
+Run with Node 24 and Google Chrome installed.
 
-- Targeted regression tests: 19/19 passed.
-- Test files: 2/2 passed.
-- Test duration: 1.71 seconds.
-- ESLint: passed.
-- Production build: passed in 4.61 seconds.
-- Whitespace validation: passed.
-- Build warning: Three.js chunk size is 545.36 kB.
-- Bundle optimization deferred.
+```sh
+npm run build
+node scripts/browser-audit/skin-tones.mjs
+npm test -- src/three/skinMaterial.test.js src/three/headAttachments.test.js
+```
 
-## Limitations
+The material tests verify that the six colors stay distinct and use the same finish. The head attachment tests verify that skin tone changes preserve the separate hair, brow and eye materials.
 
-- Skin colours and lighting are aesthetically tuned.
-- No scientific colour or photometric calibration.
-- Simplified facial geometry and skin texture detail.
-- Full regression suite not repeated.
-- Complete two-avatar visual matrix not repeated after final tuning.
-- Existing garment clipping and licensing limitations remain.
-- No avatar geometry changes introduced.
-
-## Release
-
-Branch: front-end
-Approval pending.
-Exclude reports.
-Do not merge into main.
+The review uses two built-in avatars in Chrome. Color appearance varies with the display and lighting, and the studio has no photometric calibration. The existing Three.js chunk size warning and garment clipping are tracked separately.

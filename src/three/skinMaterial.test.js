@@ -2,28 +2,20 @@ import { describe, it, expect } from 'vitest';
 import { SKIN_TONES } from '../types/schema.js';
 import { createStudioSkinMaterial } from './skinMaterial.js';
 
-const expectedFinish = {
-  porcelain: [0.72, 0.04],
-  light: [0.70, 0.05],
-  wheatish: [0.68, 0.07],
-  tan: [0.66, 0.08],
-  brown: [0.64, 0.10],
-  espresso: [0.62, 0.12],
-};
-
 describe('Day 8 studio skin material', () => {
-  it.each(SKIN_TONES)('validates $label finish', (tone) => {
+  it.each(SKIN_TONES)('uses the shared finish for $label', (tone) => {
     const material = createStudioSkinMaterial(tone);
-    const [roughness, sheen] = expectedFinish[tone.id];
 
     expect(material.color.getHexString())
       .toBe(tone.hex.slice(1).toLowerCase());
 
     expect(material.isMeshPhysicalMaterial).toBe(true);
     expect(material.metalness).toBe(0);
-    expect(material.roughness).toBe(roughness);
-    expect(material.sheen).toBe(sheen);
-    expect(material.sheenRoughness).toBe(0.90);
+    expect(material.roughness).toBe(0.70);
+    expect(material.specularIntensity).toBe(0.85);
+    expect(material.sheen).toBe(0.06);
+    expect(material.sheenRoughness).toBe(0.93);
+    expect(material.sheenColor.equals(material.color)).toBe(true);
     expect(material.clearcoat).toBe(0);
     expect(material.clearcoatRoughness).toBe(0.90);
 
@@ -46,13 +38,14 @@ describe('Day 8 studio skin material', () => {
     }
   });
 
-  it('supports procedural roughness overrides', () => {
+  it('supports procedural bump scale with the shared finish', () => {
     const material = createStudioSkinMaterial(
-      SKIN_TONES[0], { roughness: 0.68 }
+      SKIN_TONES[0], { bumpScale: 0.004 }
     );
 
-    expect(material.roughness).toBe(0.68);
-    expect(material.sheen).toBe(0.04);
+    expect(material.bumpScale).toBe(0.004);
+    expect(material.roughness).toBe(0.70);
+    expect(material.sheen).toBe(0.06);
 
     material.dispose();
   });
