@@ -1,0 +1,382 @@
+{
+  "backendCommit": "a93103381d106c1e79e73ed0156786f096f25c1f",
+  "charts": [
+    {
+      "brand": "Anouk",
+      "gender": "female",
+      "slot": "top",
+      "sourceUrl": "https://www.myntra.com/anouk",
+      "rows": [
+        {
+          "size": "XS",
+          "chestCm": [
+            81,
+            85
+          ],
+          "waistCm": [
+            66,
+            70
+          ],
+          "hipCm": [
+            89,
+            93
+          ]
+        },
+        {
+          "size": "S",
+          "chestCm": [
+            86,
+            90
+          ],
+          "waistCm": [
+            71,
+            75
+          ],
+          "hipCm": [
+            94,
+            98
+          ]
+        },
+        {
+          "size": "M",
+          "chestCm": [
+            91,
+            96
+          ],
+          "waistCm": [
+            76,
+            81
+          ],
+          "hipCm": [
+            99,
+            104
+          ]
+        },
+        {
+          "size": "L",
+          "chestCm": [
+            97,
+            102
+          ],
+          "waistCm": [
+            82,
+            87
+          ],
+          "hipCm": [
+            105,
+            110
+          ]
+        },
+        {
+          "size": "XL",
+          "chestCm": [
+            103,
+            109
+          ],
+          "waistCm": [
+            88,
+            94
+          ],
+          "hipCm": [
+            111,
+            117
+          ]
+        },
+        {
+          "size": "2XL",
+          "chestCm": [
+            110,
+            117
+          ],
+          "waistCm": [
+            95,
+            102
+          ],
+          "hipCm": [
+            118,
+            125
+          ]
+        }
+      ]
+    },
+    {
+      "brand": "Libas",
+      "gender": "female",
+      "slot": "bottom",
+      "sourceUrl": "https://www.libas.in/pages/size-guide",
+      "rows": [
+        {
+          "size": "26 (XS)",
+          "waistCm": [
+            64,
+            68
+          ],
+          "hipCm": [
+            88,
+            92
+          ]
+        },
+        {
+          "size": "28 (S)",
+          "waistCm": [
+            69,
+            73
+          ],
+          "hipCm": [
+            93,
+            97
+          ]
+        },
+        {
+          "size": "30 (M)",
+          "waistCm": [
+            74,
+            79
+          ],
+          "hipCm": [
+            98,
+            103
+          ]
+        },
+        {
+          "size": "32 (L)",
+          "waistCm": [
+            80,
+            85
+          ],
+          "hipCm": [
+            104,
+            109
+          ]
+        },
+        {
+          "size": "34 (XL)",
+          "waistCm": [
+            86,
+            92
+          ],
+          "hipCm": [
+            110,
+            116
+          ]
+        },
+        {
+          "size": "36 (2XL)",
+          "waistCm": [
+            93,
+            100
+          ],
+          "hipCm": [
+            117,
+            124
+          ]
+        }
+      ]
+    },
+    {
+      "brand": "Snitch",
+      "gender": "male",
+      "slot": "top",
+      "sourceUrl": "https://www.snitch.co.in/pages/size-guide",
+      "rows": [
+        {
+          "size": "XS",
+          "chestCm": [
+            86,
+            90
+          ],
+          "waistCm": [
+            71,
+            75
+          ],
+          "hipCm": [
+            87,
+            91
+          ]
+        },
+        {
+          "size": "S",
+          "chestCm": [
+            91,
+            96
+          ],
+          "waistCm": [
+            76,
+            81
+          ],
+          "hipCm": [
+            92,
+            96
+          ]
+        },
+        {
+          "size": "M",
+          "chestCm": [
+            97,
+            102
+          ],
+          "waistCm": [
+            82,
+            87
+          ],
+          "hipCm": [
+            97,
+            102
+          ]
+        },
+        {
+          "size": "L",
+          "chestCm": [
+            103,
+            108
+          ],
+          "waistCm": [
+            88,
+            93
+          ],
+          "hipCm": [
+            103,
+            108
+          ]
+        },
+        {
+          "size": "XL",
+          "chestCm": [
+            109,
+            115
+          ],
+          "waistCm": [
+            94,
+            100
+          ],
+          "hipCm": [
+            109,
+            115
+          ]
+        },
+        {
+          "size": "2XL",
+          "chestCm": [
+            116,
+            123
+          ],
+          "waistCm": [
+            101,
+            109
+          ],
+          "hipCm": [
+            116,
+            123
+          ]
+        }
+      ]
+    },
+    {
+      "brand": "Standard",
+      "gender": "male",
+      "slot": "bottom",
+      "sourceUrl": null,
+      "rows": [
+        {
+          "size": "28",
+          "waistCm": [
+            70,
+            74
+          ],
+          "hipCm": [
+            87,
+            91
+          ]
+        },
+        {
+          "size": "30",
+          "waistCm": [
+            75,
+            79
+          ],
+          "hipCm": [
+            92,
+            96
+          ]
+        },
+        {
+          "size": "32",
+          "waistCm": [
+            80,
+            84
+          ],
+          "hipCm": [
+            97,
+            101
+          ]
+        },
+        {
+          "size": "34",
+          "waistCm": [
+            85,
+            90
+          ],
+          "hipCm": [
+            102,
+            107
+          ]
+        },
+        {
+          "size": "36",
+          "waistCm": [
+            91,
+            96
+          ],
+          "hipCm": [
+            108,
+            113
+          ]
+        },
+        {
+          "size": "38",
+          "waistCm": [
+            97,
+            103
+          ],
+          "hipCm": [
+            114,
+            120
+          ]
+        }
+      ]
+    }
+  ],
+  "dress": {
+    "brand": "Boden",
+    "name": "Annet Denim Midi Dress",
+    "sku": "D1621-MDN",
+    "sourceUrl": "https://global.boden.com/products/women-annet-denim-midi-dress-mid-vintage-d1621mdn",
+    "measurementKind": "finished garment circumferences and front length, centimetres",
+    "sizes": [
+      {
+        "size": "6 R",
+        "chestCm": 86,
+        "waistCm": 76,
+        "hipCm": 110,
+        "hemCm": 226,
+        "frontLengthCm": 125
+      },
+      {
+        "size": "12 R",
+        "chestCm": 96,
+        "waistCm": 86,
+        "hipCm": 120,
+        "hemCm": 236,
+        "frontLengthCm": 128
+      },
+      {
+        "size": "18 R",
+        "chestCm": 111,
+        "waistCm": 101,
+        "hipCm": 135,
+        "hemCm": 251,
+        "frontLengthCm": 132.5
+      }
+    ]
+  }
+}

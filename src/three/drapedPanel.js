@@ -61,6 +61,7 @@ export function buildDrapedPanel(wrapper, body, {
   if (!hip) return null;
 
   const heightRange = waistY - hemY;
+  const layerSampleOffset = heightRange / ROWS * 0.7;
   const sections = [];
   const layerSurfaces = readLayerSurfaces(underlayer);
   for (let row = 0; row <= ROWS; row++) {
@@ -79,7 +80,7 @@ export function buildDrapedPanel(wrapper, body, {
     const enclosure = Math.max(1, ...measured.points.map(radiusRatio));
     // Sample the rendered underlayer around each ring, including open waistband edges.
     const layerEnclosure = Math.max(0, ...layerSurfaces.flatMap(({ points, indices }) =>
-      [-0.007, 0, 0.007].flatMap(offset =>
+      [-layerSampleOffset, 0, layerSampleOffset].flatMap(offset =>
         sliceMeshSegments(points, indices, y + offset).flat().map(radiusRatio))));
     const allowance = clearanceAt(y) + flareWeight * flare;
     // A narrow rolled edge helps the even lower boundary read as a hem.
@@ -88,7 +89,7 @@ export function buildDrapedPanel(wrapper, body, {
       const angle = (segment / RADIAL_SEGMENTS) * Math.PI * 2;
       const ellipseRadius = 1 / Math.hypot(Math.cos(angle) / radiusX, Math.sin(angle) / radiusZ);
       const bodyRadius = enclosure * ellipseRadius + allowance;
-      const layerRadius = layerEnclosure * ellipseRadius + 0.009;
+      const layerRadius = layerEnclosure * ellipseRadius + 0.016;
       return Math.max(bodyRadius, layerRadius) + hemRoll;
     });
     sections.push({ y, centerX, centerZ, radiusX, radiusZ, radii });

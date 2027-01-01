@@ -1,5 +1,6 @@
 import { createStudioSkinMaterial } from './skinMaterial.js';
 import { buildDrapedPanel, clearDrapedPanel } from './drapedPanel';
+import { createShellOffsetLimiter, createWaistLayerClearance, selectLowerBodyTriangles } from './shellClearance';
 import {
   clipSurfaceTriangle,
   readSurfaceVertex,
@@ -650,6 +651,10 @@ export function buildShellGarmentFromModel(
   }
 
   wrapper.updateMatrixWorld(true);
+  const limitOffset = nativeBody ? createShellOffsetLimiter(wrapper, nativeBody, item.slot) : null;
+  const clearWaist = underlayer && bottomShell && !bottomPanel
+    ? createWaistLayerClearance(bottomShell, heightM, underlayer.yMax)
+    : null;
   const pWorld = new THREE.Vector3();
   const nWorld = new THREE.Vector3();
   const normalMat = new THREE.Matrix3();
@@ -677,9 +682,11 @@ export function buildShellGarmentFromModel(
     const vCount = posAttr.count;
     const worldPts = new Float32Array(vCount * 3);
     const worldNrms = new Float32Array(vCount * 3);
+    const lowerBodyHeights = isBottom && mesh === nativeBody ? new Float32Array(vCount) : null;
     for (let i = 0; i < vCount; i++) {
       computeDeformedPosition(mesh, i, pWorld)
         .applyMatrix4(mesh.matrixWorld);
+      if (lowerBodyHeights) lowerBodyHeights[i] = pWorld.y;
 
       computeDeformedNormal(mesh, i, nWorld)
         .applyMatrix3(normalMat)
@@ -701,8 +708,8 @@ export function buildShellGarmentFromModel(
 
         const fadeOut = 1 - THREE.MathUtils.smoothstep(
           pWorld.y,
-          underlayer.yMax,
-          underlayer.yMax + transition
+          underlayer.yMax + 0.018,
+          underlayer.yMax + 0.018 + transition
         );
 
         const sideFade = 1 - THREE.MathUtils.smoothstep(
@@ -716,14 +723,18 @@ export function buildShellGarmentFromModel(
           getHemFlare(
             bottomStyle, pWorld.y, heightM, sk
           ) +
-          0.004;
+          0.009;
 
         offset += Math.max(
           0, clearance - offset
         ) * fadeIn * fadeOut * sideFade;
       }
 
+      if (limitOffset && pWorld.y >= surfaceHem - 0.06 && pWorld.y <= yMax + 0.06) {
+        offset = limitOffset(pWorld, nWorld, offset);
+      }
       pWorld.addScaledVector(nWorld, offset);
+      clearWaist?.(pWorld);
       if (bottomPanel) clearDrapedPanel(pWorld, bottomPanel, 0.006);
       if (panel) clearDrapedPanel(pWorld, panel, 0.002, 0.040);
       pWorld.toArray(worldPts, i * 3);
@@ -731,24 +742,23 @@ export function buildShellGarmentFromModel(
       nWorld.toArray(worldNrms, i * 3);
     }
 
-    const sideLimit = sleeveCut ?? (isBottom && nativeBody
-      // The native hands pass the hips, with space below for the full trouser legs.
-      ? p => THREE.MathUtils.lerp(heightM * 0.42, Math.max(bottomLimit, heightM * 0.171),
-          THREE.MathUtils.smoothstep(p.y, 0.41 * heightM, 0.49 * heightM))
-      : () => isBottom ? bottomLimit : maxAbsX);
+    const lowerBodyFaces = lowerBodyHeights
+      ? selectLowerBodyTriangles(geo, lowerBodyHeights, yMax + 0.028)
+      : null;
+    const sideLimit = sleeveCut ?? (() => isBottom ? bottomLimit : maxAbsX);
 
     const planes = [
       (p) => p.y - surfaceHem,
       (p) => yMax - p.y,
-      p => sideLimit(p) - p.x,
-      p => sideLimit(p) + p.x,
     ];
+    if (!lowerBodyFaces) planes.push(p => sideLimit(p) - p.x, p => sideLimit(p) + p.x);
 
     const outPos = [];
     const outNrm = [];
     const outUv = [];
 
     for (let t = 0; t < triCount; t++) {
+      if (lowerBodyFaces && !lowerBodyFaces[t]) continue;
       const a = index ? index.getX(t * 3) : t * 3;
       const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
       const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
