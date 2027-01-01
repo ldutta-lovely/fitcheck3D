@@ -580,36 +580,6 @@ export default function FitViewport({
         });
       }
 
-      // Temporary Day 6 runtime diagnostics.
-      console.group('[FitCheck] Active avatar');
-
-      console.log(
-        'Source:',
-        customGlb?.gltf ? 'CUSTOM GLB' : 'DEFAULT GLB'
-      );
-
-      console.log('Gender:', metrics.gender);
-      console.log('Weight:', metrics.weightKg);
-      console.log('Height:', metrics.heightCm);
-      console.log('BMI:', metrics.bmi);
-      console.log('Matched morphs:', matchedMorphs);
-
-      cloned.traverse((obj) => {
-        if (!obj.isMesh) return;
-
-        console.log({
-          meshName: obj.name,
-          geometryName: obj.geometry?.name,
-          vertexCount: obj.geometry?.attributes?.position?.count,
-          nativeVolumeApplied:
-            obj.userData.fitCheckVolumeBaked === true,
-          remainingMorphs:
-            obj.morphTargetDictionary,
-        });
-      });
-
-      console.groupEnd();
-
       applySkinToneToGlb(cloned, skinTone, false);
       const wrapper = normalizeGlbAvatar(cloned, metrics.heightCm);
 
@@ -645,39 +615,17 @@ export default function FitViewport({
           },
         };
 
-        console.groupCollapsed(
-          '[FitCheck] Geometric circumference audit'
-        );
-
-        console.log('Body configuration', {
-          gender: metrics.gender,
-          heightCm: metrics.heightCm,
-          weightKg: metrics.weightKg,
-          shape: metrics.shape,
-          bmi: metrics.bmi,
-        });
-
-        console.log('Estimated body metrics', metrics);
-        console.log('Geometric report', report);
-
-        console.log('V8 calibration', calibration
-          ? {
-              status: calibration.status,
-              iterations: calibration.iterations,
-              durationMs: calibration.durationMs,
-              initialError: calibration.initialError,
-              finalError: calibration.finalError,
-              displacementCm: calibration.totalDisplacementCm,
-              reason: calibration.reason,
-            }
-          : null
-        );
-
-        if (report) {
-          console.table(report.measurements);
+        if (import.meta.env.DEV) {
+          console.log('V8 calibration', calibration ? {
+            status: calibration.status,
+            iterations: calibration.iterations,
+            durationMs: calibration.durationMs,
+            initialError: calibration.initialError,
+            finalError: calibration.finalError,
+            displacementCm: calibration.totalDisplacementCm,
+            reason: calibration.reason,
+          } : null);
         }
-
-        console.groupEnd();
       }
 
       if (!fittedAvatar) {
@@ -862,10 +810,9 @@ export default function FitViewport({
               storeMetrics
             );
 
-            console.debug(
-              '[FitCheck] Comparison calibration',
-              ghostCalibration
-            );
+            if (import.meta.env.DEV) {
+              console.debug('[FitCheck] Comparison calibration', ghostCalibration);
+            }
           } catch (error) {
             console.warn(
               '[FitCheck] Comparison calibration failed',
