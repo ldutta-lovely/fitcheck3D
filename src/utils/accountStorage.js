@@ -103,7 +103,12 @@ export function cloudLookBody(look) {
 export function fromCloudLook(remote, local) {
   const look = cloudLookBody(remote);
   for (const key of garmentKeys) {
-    if (look[key]) look[key] = { ...local?.[key], ...look[key], gender: look.gender };
+    if (!look[key]) continue;
+    const localItem = local?.[key];
+    const item = { ...localItem, ...look[key], gender: look.gender };
+    // Legacy cloud snapshots use zero for absent prices. Preserve the original value on this device.
+    if (item.price === 0 && /^(parsed|custom)-/.test(item.id)) item.price = localItem?.price ?? null;
+    look[key] = item;
   }
   return { ...look, id: remote.id, createdAt: remote.createdAt };
 }

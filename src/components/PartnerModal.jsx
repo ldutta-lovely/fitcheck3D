@@ -241,11 +241,11 @@ export default function PartnerModal({
                               </span>
                             </div>
                             <div className="mt-0.5 text-[10px] text-[#7a7369]">
-                              Size {entry.size} · ₹{entry.price} · Rate ~{entry.commissionRate}%
+                              Size {entry.size ?? 'unavailable'} · {entry.price == null ? 'Price unavailable' : `₹${entry.price}`} · Rate ~{entry.commissionRate}%
                             </div>
                           </div>
                           <span className="ml-3 shrink-0 font-bold text-[#4a6b5b]">
-                            +₹{entry.estCommission}
+                            {entry.estCommission == null ? 'Unavailable' : `+₹${entry.estCommission}`}
                           </span>
                         </div>
                       );

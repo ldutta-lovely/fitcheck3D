@@ -8,7 +8,7 @@ Interactive 3D try-on web app built with **React + Vite + Tailwind CSS + Three.j
 - **Parametric 3D Garments (`src/three/garmentGeometry.js`)**: Clothes (`T-Shirt`, `Oversized Tee`, `Shirt`, `Kurta`, `Hoodie`, `Crop Top`, `Blazer`, `Jeans`, `Trousers`, `Palazzo`, `Skirt`, `Joggers`, `Shorts`, `Midi Dress`, `Anarkali`) sample the body cross-sections directly so outfits fit every size without clipping, with procedural fabric textures & live fit ease (`Snug` / `Regular` / `Relaxed` / `Oversized`).
 - **Compare vs. Store Model**: Side-by-side comparison against a translucent typical catalog model so shoppers instantly see height & proportion differences.
 - **Affiliate Catalog**: Browse the backend's product feed by retailer and category, with estimated sizes and 3D try-on for the selected avatar.
-- **Paste-a-Link Converter**: Detects retailer, parses garment category/color/style from the URL slug, rewrites it into a tracked affiliate deep-link, optionally wraps a product screenshot onto the 3D garment, and puts it directly on your model.
+- **Paste-a-Link Converter**: Looks up retailer product details, previews available photos and prices, and equips an editable garment on the selected 3D avatar. [Preview setup and verification](docs/day14-signoff.md)
 - **Partner Console**: Store your own Amazon Associates tag, Cuelinks PID, Admitad code, and Meesho Creator ID (saved in `localStorage`) and review outbound click & estimated commission logs.
 
 ## Quick Start

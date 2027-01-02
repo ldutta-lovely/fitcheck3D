@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -9,8 +9,9 @@ import {
   Wand2,
 } from 'lucide-react';
 import { COLOR_SWATCHES, GARMENT_STYLES, PATTERNS, PLATFORMS } from '../types/schema';
-import { buildAffiliateUrl, isValidProductUrl, parseProductUrl } from '../utils/affiliate';
-import { recommendSize } from '../utils/bodyMath';
+import { buildAffiliateUrl } from '../utils/affiliate';
+import { recommendItemSize } from '../utils/bodyMath';
+import { estimateProductPreview, fetchProductPreview, prepareProductUrl, productPhotoUrl } from '../utils/productPreview';
 
 const SAMPLE_URLS = [
   {
@@ -30,6 +31,25 @@ const SAMPLE_URLS = [
     url: 'https://www.flipkart.com/levis-straight-fit-blue-denim-jeans/p/itmexample99',
   },
 ];
+
+function ProductThumbnail({ url, title, color }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="flex min-h-35 items-center justify-center overflow-hidden rounded-xl bg-[#f4efe7] sm:w-40">
+      {url && !failed ? (
+        <img
+          src={url} alt={`${title} product photo`} referrerPolicy="no-referrer"
+          onError={() => setFailed(true)} className="h-40 w-full object-contain"
+        />
+      ) : (
+        <div className="flex flex-col items-center gap-2 px-2 text-center text-xs text-[#6e6961]">
+          <span aria-hidden="true" className="h-10 w-10 rounded-lg border border-black/10" style={{ backgroundColor: color }} />
+          Product photo unavailable
+        </div>
+      )}
+    </div>
+  );
+}
 
 function extractDominantGarmentColor(dataUrl) {
   return new Promise((resolve) => {
@@ -88,6 +108,7 @@ function extractDominantGarmentColor(dataUrl) {
 export default function PasteLinkView({
   gender,
   metrics,
+  sizeCharts,
   fitPref,
   partnerConfig,
   onApplyCustomItem,
@@ -96,44 +117,95 @@ export default function PasteLinkView({
   const formId = useId();
   const [rawUrl, setRawUrl] = useState('');
   const [urlError, setUrlError] = useState('');
+  const [lookupError, setLookupError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [draft, setDraft] = useState(null);
   const [copied, setCopied] = useState(false);
   const [photoPreview, setPhotoPreview] = useState(null);
   const [wrapAsPrint, setWrapAsPrint] = useState(false);
+  const requestRef = useRef(null);
+  const imageRevision = useRef(0);
 
-  const handleAnalyze = (urlOverride) => {
-    const target = (urlOverride ?? rawUrl).trim();
-    if (!target) {
-      setUrlError('Paste a product URL from Myntra, Amazon, Flipkart, or Meesho.');
-      return;
-    }
-    if (!isValidProductUrl(target)) {
-      setUrlError('Please enter a valid web link (for example, https://www.myntra.com/...).');
-      return;
-    }
-    setUrlError('');
-    if (urlOverride) setRawUrl(urlOverride);
-    const parsed = parseProductUrl(target, gender);
-    setDraft(parsed);
+  useEffect(() => () => {
+    const request = requestRef.current;
+    requestRef.current = null;
+    request?.abort();
+    imageRevision.current++;
+  }, []);
+
+  function clearPreview() {
+    const request = requestRef.current;
+    requestRef.current = null;
+    request?.abort();
+    imageRevision.current++;
+    setLoading(false);
+    setPreview(null);
+    setDraft(null);
     setPhotoPreview(null);
     setWrapAsPrint(false);
     setCopied(false);
-  };
+    setLookupError(null);
+  }
+
+  async function handleAnalyze(urlOverride, refresh = false) {
+    clearPreview();
+    const { url, error } = prepareProductUrl(urlOverride ?? rawUrl);
+    if (error) {
+      setUrlError(error);
+      return;
+    }
+    setUrlError('');
+    setRawUrl(url);
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 16000);
+    setLoading(true);
+    try {
+      const next = await fetchProductPreview(url, gender, { signal: controller.signal, refresh });
+      if (requestRef.current !== controller) return;
+      setPreview(next);
+      setDraft(next.item);
+    } catch (failure) {
+      if (requestRef.current !== controller) return;
+      setLookupError({
+        message: failure.status ? failure.message : 'The preview service couldn’t load this product. Try again.',
+        canEstimate: !failure.status || failure.status >= 500,
+      });
+    } finally {
+      window.clearTimeout(timeout);
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  function showUrlEstimate() {
+    const { url } = prepareProductUrl(rawUrl);
+    if (!url) return;
+    clearPreview();
+    const next = estimateProductPreview(url, gender);
+    setPreview(next);
+    setDraft(next.item);
+  }
 
   const handleImageUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file || !draft) return;
+    const revision = ++imageRevision.current;
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = reader.result;
-      setPhotoPreview(dataUrl);
       const matchedHex = await extractDominantGarmentColor(dataUrl);
+      if (revision !== imageRevision.current) return;
+      setPhotoPreview(dataUrl);
       setDraft((prev) =>
         prev
           ? {
               ...prev,
               color: matchedHex || prev.color,
-              customImage: wrapAsPrint ? dataUrl : null,
+              customImage: prev.customImage ? dataUrl : null,
             }
           : prev
       );
@@ -153,10 +225,9 @@ export default function PasteLinkView({
 
   const p = draft ? PLATFORMS[draft.platform] || PLATFORMS.other : null;
   const aff = draft ? buildAffiliateUrl(draft.url, draft.platform, partnerConfig) : null;
-  const rec = draft ? recommendSize(metrics, draft.slot, fitPref, draft.style) : null;
-  const estCommission = draft
-    ? Math.round(((draft.price || 799) * (draft.commissionRate ?? p.defaultRate)) / 100)
-    : 0;
+  const rate = draft?.commissionRate ?? p?.defaultRate;
+  const rec = draft?.gender === gender ? recommendItemSize(metrics, draft, fitPref, sizeCharts) : null;
+  const estCommission = draft?.price != null && rate != null ? Math.round((draft.price * rate) / 100) : null;
 
   const availableStyles = draft
     ? (GARMENT_STYLES[draft.slot] || GARMENT_STYLES.top).filter(
@@ -172,16 +243,16 @@ export default function PasteLinkView({
           Affiliate Link Converter + 3D Preview
         </div>
         <h1 className="mt-3 font-display text-3xl text-[#1a1917] sm:text-4xl">
-          Paste any shopping link to try it on
+          Paste a product link to try it on
         </h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-[#6e6961]">
-          Supports Myntra, Amazon India, Flipkart, and Meesho. FitCheck automatically detects the outfit type, converts it into your tracked affiliate deep-link, and lets you drape it on your 3D body.
+          Preview a product from Myntra, Amazon India, Flipkart, Meesho, or AJIO. Adjust its silhouette, color, and pattern before trying it on your 3D model.
         </p>
       </div>
 
       {/* URL Input Bar */}
       <div className="mt-7 rounded-2xl border border-[#dfd8cc] bg-[#fdfcfa] p-3 shadow-sm">
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <form noValidate className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); void handleAnalyze(); }}>
           <div className="relative flex-1">
             <Link2 aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a8277]" />
             <input
@@ -191,24 +262,25 @@ export default function PasteLinkView({
               aria-describedby={urlError ? `${formId}-url-error` : undefined}
               value={rawUrl}
               onChange={(e) => {
+                clearPreview();
                 setRawUrl(e.target.value);
                 if (urlError) setUrlError('');
               }}
-              onKeyDown={(e) => e.key === 'Enter' && handleAnalyze()}
-              placeholder="https://www.myntra.com/kurtas/... or amazon.in / flipkart.com / meesho.com"
-              className={`w-full rounded-xl border bg-[#faf7f2] py-3 pl-10 pr-4 text-sm text-[#1a1917] outline-none ${
+              placeholder="https://www.myntra.com/kurtas/…"
+              className={`w-full rounded-xl border bg-[#faf7f2] py-3 pl-10 pr-4 text-base text-[#1a1917] outline-none ${
                 urlError ? 'border-[#c45531]' : 'border-[#e5ded2] focus:border-[#c45531]'
               }`}
             />
           </div>
           <button
-            onClick={() => handleAnalyze()}
+            type="submit"
+            disabled={loading}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1a1917] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#c45531] cursor-pointer"
           >
             <Wand2 aria-hidden="true" className="h-4 w-4" />
-            Convert &amp; Preview
+            {loading ? 'Looking up product…' : 'Convert & Preview'}
           </button>
-        </div>
+        </form>
 
         {urlError && (
           <p id={`${formId}-url-error`} className="mt-2 px-1 text-xs font-medium text-[#c45531]" role="alert">
@@ -222,6 +294,7 @@ export default function PasteLinkView({
           {SAMPLE_URLS.map((s) => (
             <button
               key={s.label}
+              type="button"
               onClick={() => handleAnalyze(s.url)}
               className="rounded-full border border-[#e5ded2] bg-[#f4efe7] px-2.5 py-1 text-[11px] font-semibold text-[#3f3a34] transition hover:border-[#c45531] hover:text-[#c45531] cursor-pointer"
             >
@@ -231,34 +304,66 @@ export default function PasteLinkView({
         </div>
       </div>
 
+      {loading && (
+        <div className="mt-6 flex min-h-35 gap-4 rounded-2xl border border-[#e5ded2] bg-[#fdfcfa] p-5">
+          <div aria-hidden="true" className="w-24 shrink-0 rounded-xl bg-[#f0ebe2] motion-safe:animate-pulse" />
+          <p role="status" className="self-center text-sm text-[#6e6961]">Looking up retailer details…</p>
+        </div>
+      )}
+      {lookupError && (
+        <div className="mt-6 rounded-2xl border border-[#e5ded2] bg-[#fdfcfa] p-5">
+          <p role="alert" className="text-sm font-semibold text-[#a64324]">{lookupError.message}</p>
+          <div className="mt-3 flex flex-wrap gap-3 text-sm font-semibold text-[#1a1917]">
+            <button type="button" onClick={() => handleAnalyze(undefined, true)} className="min-h-11 cursor-pointer underline">Retry lookup</button>
+            {lookupError.canEstimate && (
+              <button type="button" onClick={showUrlEstimate} className="min-h-11 cursor-pointer underline">Use URL estimate</button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {preview && draft && (
+        <section aria-label="Product preview" className="mt-6 grid gap-4 rounded-2xl border border-[#e5ded2] bg-[#fdfcfa] p-4 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:p-5">
+          <ProductThumbnail key={preview.item.thumbnailUrl} url={productPhotoUrl(preview.item.thumbnailUrl)} title={preview.item.title} color={draft.color} />
+          <div className="min-w-0 self-center">
+            <span className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide" style={{ backgroundColor: p.bg, color: p.color }}>
+              {p.name}
+            </span>
+            <input
+              aria-label="Product title" value={draft.title} maxLength={160}
+              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+              className="mt-1 w-full rounded-lg border border-transparent bg-transparent px-1 -ml-1 text-lg font-bold text-[#1a1917] hover:border-[#e5ded2] focus:border-[#c45531] focus:bg-[#faf7f2]"
+            />
+            <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[#3f3a34]">
+              <div><dt className="text-xs text-[#6e6961]">Brand</dt><dd className="font-semibold">
+                {preview.item.brand ?? (preview.inferredBrand ? `${preview.inferredBrand} (inferred)` : 'Brand unavailable')}
+              </dd></div>
+              <div><dt className="text-xs text-[#6e6961]">Retailer price</dt><dd className="font-semibold">
+                {preview.item.price === null ? 'Price unavailable' : `₹${preview.item.price.toLocaleString('en-IN')}`}
+              </dd></div>
+              <div><dt className="text-xs text-[#6e6961]">Estimated size</dt><dd className="font-semibold">
+                {draft.gender !== gender ? `Uses ${draft.gender === 'female' ? 'women’s' : 'men’s'} avatar` : rec?.size ?? 'Check size chart'}
+              </dd></div>
+            </dl>
+            <p role="status" className="mt-3 text-xs text-[#6e6961]">
+              {preview.source === 'slug_fallback' ? 'Product details estimated from the link.'
+                : preview.source === 'hybrid' ? 'Some retailer details are unavailable.' : 'Product details from the retailer.'}
+              {preview.titleInferred && preview.source !== 'slug_fallback' && ' Title estimated from the link.'}
+            </p>
+            {preview.source !== 'live_metadata' && (
+              <button type="button" onClick={() => handleAnalyze(undefined, true)} className="mt-1 min-h-9 cursor-pointer text-xs font-semibold text-[#a64324] underline">
+                Retry retailer lookup
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Parsed Preview Card */}
       {draft && p && aff && (
         <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-5">
           {/* Left: Garment configurator */}
           <div className="space-y-4 rounded-2xl border border-[#e5ded2] bg-[#fdfcfa] p-5 shadow-sm md:col-span-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <span
-                  className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-                  style={{ backgroundColor: p.bg, color: p.color }}
-                >
-                  Detected: {p.name}
-                </span>
-                <input
-                  aria-label="Product title"
-                  value={draft.title}
-                  onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                  className="mt-2 w-full rounded-lg border border-transparent bg-transparent text-lg font-bold text-[#1a1917] outline-none hover:border-[#e5ded2] focus:border-[#c45531] focus:bg-[#faf7f2] px-1 -ml-1"
-                />
-              </div>
-              <div className="shrink-0 rounded-xl bg-[#f0f5f2] px-3 py-1.5 text-center">
-                <div className="text-[9px] font-bold uppercase tracking-wider text-[#4a6b5b]">
-                  Estimated Size
-                </div>
-                <div className="font-display text-xl text-[#1a1917]">{rec?.size ?? 'Check chart'}</div>
-              </div>
-            </div>
-
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div>
                 <label htmlFor={`${formId}-category`} className="text-[11px] font-semibold text-[#6e6961]">Category</label>
@@ -298,12 +403,18 @@ export default function PasteLinkView({
               </div>
 
               <div>
-                <label htmlFor={`${formId}-price`} className="text-[11px] font-semibold text-[#6e6961]">Est. Price (₹)</label>
+                <label htmlFor={`${formId}-price`} className="text-[11px] font-semibold text-[#6e6961]">Price for this look (₹)</label>
                 <input
                   type="number"
                   id={`${formId}-price`}
-                  value={draft.price}
-                  onChange={(e) => setDraft({ ...draft, price: Number(e.target.value) || 0 })}
+                  min={0}
+                  step="0.01"
+                  placeholder="Optional"
+                  value={draft.price ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.valueAsNumber;
+                    setDraft({ ...draft, price: Number.isFinite(value) && value >= 0 ? value : null });
+                  }}
                   className="mt-1 w-full rounded-lg border border-[#dfd8cc] bg-[#faf7f2] px-2.5 py-2 text-xs font-bold text-[#1a1917]"
                 />
               </div>
@@ -362,6 +473,7 @@ export default function PasteLinkView({
                     <button
                       type="button"
                       onClick={() => {
+                        imageRevision.current++;
                         setPhotoPreview(null);
                         setWrapAsPrint(false);
                         setDraft((prev) => ({ ...prev, customImage: null }));
@@ -396,7 +508,7 @@ export default function PasteLinkView({
             </div>
 
             <button
-              onClick={() => onApplyCustomItem(draft)}
+              onClick={() => onApplyCustomItem({ ...draft, title: draft.title.trim() || preview.item.title })}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c45531] py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#a64324] cursor-pointer"
             >
               <Sparkles aria-hidden="true" className="h-4 w-4" />
@@ -442,16 +554,17 @@ export default function PasteLinkView({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#6e6961]">Typical Rate</span>
-                  <span className="font-bold text-[#4a6b5b]">{draft.commissionRate}%</span>
+                  <span className="font-bold text-[#4a6b5b]">{rate == null ? 'Unavailable' : `${rate}%`}</span>
                 </div>
                 <div className="flex justify-between border-t border-[#ece6dc] pt-2">
                   <span className="font-semibold text-[#3f3a34]">Est. Earning / Sale</span>
                   <span className="font-display text-lg text-[#c45531]">
-                    ₹{estCommission}
+                    {estCommission === null ? 'Unavailable' : `₹${estCommission.toLocaleString('en-IN')}`}
                   </span>
                 </div>
                 <div className="text-[10px] text-[#8a8277]">
-                  Validation hold: ~{p.validationDays} days (return window). App deep-linking:{' '}
+                  {p.validationDays && `Validation hold: ~${p.validationDays} days (return window). `}
+                  App deep-linking:{' '}
                   <strong className="text-[#1a1917]">
                     {aff.appReady ? 'Enabled' : 'Web fallback'}
                   </strong>

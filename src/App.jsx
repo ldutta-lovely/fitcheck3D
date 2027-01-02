@@ -395,9 +395,7 @@ export default function App() {
   };
 
   const handleApplyCustomItem = (customItem) => {
-    if (customItem.gender !== gender) {
-      setGender(customItem.gender);
-    }
+    if (customItem.gender !== gender) handleGenderChange(customItem.gender);
     handleTryItem(customItem);
   };
 
@@ -805,6 +803,7 @@ export default function App() {
               <PasteLinkView
                 gender={gender}
                 metrics={metrics}
+                sizeCharts={sizeCharts}
                 fitPref={fitPref}
                 partnerConfig={partnerConfig}
                 onApplyCustomItem={handleApplyCustomItem}

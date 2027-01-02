@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from './accountApi';
-import { cloudLookBody, readAccountCache, readSession, storeSession } from './accountStorage';
+import { cloudLookBody, fromCloudLook, readAccountCache, readSession, storeSession } from './accountStorage';
 import { createCloudSync } from './cloudSync';
 
 vi.mock('./accountApi', () => ({
@@ -43,6 +43,15 @@ beforeEach(() => {
 afterEach(() => engine?.stop());
 
 describe('account sync', () => {
+  it('keeps missing imported prices unavailable when restoring legacy cloud snapshots', () => {
+    const imported = { ...look, topItem: { ...look.topItem, id: 'parsed-sample', price: null } };
+    const remote = { ...cloudLookBody(imported), id: 'cloud-look' };
+    expect(remote.topItem.price).toBe(0);
+    expect(fromCloudLook(remote).topItem.price).toBeNull();
+    const freeItem = { ...imported, topItem: { ...imported.topItem, price: 0 } };
+    expect(fromCloudLook(remote, freeItem).topItem.price).toBe(0);
+  });
+
   it('hydrates account data without creating a second profile', async () => {
     api.readCloudProfile.mockResolvedValue({ ...profile, id: 'cloud-profile', weightKg: 82 });
     api.readCloudLooks.mockResolvedValue([{ ...cloudLookBody(look), id: 'cloud-look' }]);

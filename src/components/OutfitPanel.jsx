@@ -123,10 +123,11 @@ export default function OutfitPanel({
           bottomItem ? { item: bottomItem, rec: bottomRec } : null,
         ].filter(Boolean);
 
-  const bundleTotal = activeItems.reduce((sum, x) => sum + (x.item.price || 0), 0);
-  const bundleCommission = activeItems.reduce((sum, x) => {
+  const pricedItems = activeItems.filter(({ item }) => Number.isFinite(item.price));
+  const bundleTotal = pricedItems.reduce((sum, { item }) => sum + item.price, 0);
+  const bundleCommission = pricedItems.reduce((sum, x) => {
     const p = PLATFORMS[x.item.platform] || PLATFORMS.other;
-    return sum + Math.round(((x.item.price || 0) * (x.item.commissionRate ?? p.defaultRate)) / 100);
+    return sum + Math.round((x.item.price * (x.item.commissionRate ?? p.defaultRate)) / 100);
   }, 0);
 
   return (
@@ -294,7 +295,8 @@ export default function OutfitPanel({
           {activeItems.map(({ item, rec }) => {
             const p = PLATFORMS[item.platform] || PLATFORMS.other;
             const aff = getItemPurchaseLink(item, partnerConfig);
-            const estEarn = Math.round(((item.price || 0) * (item.commissionRate ?? p.defaultRate)) / 100);
+            const rate = item.commissionRate ?? p.defaultRate;
+            const estEarn = Number.isFinite(item.price) ? Math.round((item.price * rate) / 100) : null;
 
             return (
               <div
@@ -323,7 +325,7 @@ export default function OutfitPanel({
                         {item.title}
                       </h3>
                       <div className="text-[11px] font-semibold text-[#3f3a34]">
-                        ₹{(item.price || 0).toLocaleString('en-IN')}
+                        {Number.isFinite(item.price) ? `₹${item.price.toLocaleString('en-IN')}` : 'Price unavailable'}
                         {item.mrp && (
                           <span className="ml-1.5 text-[10px] font-normal text-[#8a8277] line-through">
                             ₹{item.mrp.toLocaleString('en-IN')}
@@ -415,7 +417,7 @@ export default function OutfitPanel({
                   <div className="flex items-center justify-between rounded-md bg-[#fff7ed] px-2 py-1 text-[10px] font-medium text-[#9a3412]">
                     <span>{aff.method.split(' (')[0]}</span>
                     <span className="font-bold">
-                      ~{item.commissionRate || p.defaultRate}% (₹{estEarn})
+                      {estEarn === null ? 'Estimate unavailable' : `~${rate}% (₹${estEarn})`}
                     </span>
                   </div>
                 )}
@@ -427,15 +429,15 @@ export default function OutfitPanel({
         {/* BUNDLE TOTAL & SAVE LOOK */}
         <section className="rounded-xl border border-[#e5ded2] bg-[#f4efe7] p-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[#5b554c]">Complete Look Total</span>
+            <span className="font-medium text-[#5b554c]">{pricedItems.length < activeItems.length ? 'Known prices' : 'Complete Look Total'}</span>
             <span className="font-bold text-[#1a1917]">
-              ₹{bundleTotal.toLocaleString('en-IN')}
+              {pricedItems.length ? `₹${bundleTotal.toLocaleString('en-IN')}` : 'Unavailable'}
             </span>
           </div>
           {partnerConfig.showCommissionBadges && (
             <div className="mt-1 flex items-center justify-between text-[11px] font-semibold text-[#c45531]">
               <span>Est. Affiliate Commission</span>
-              <span>₹{bundleCommission.toLocaleString('en-IN')} / order</span>
+              <span>{pricedItems.length ? `₹${bundleCommission.toLocaleString('en-IN')} / order` : 'Unavailable'}</span>
             </div>
           )}
 

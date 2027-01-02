@@ -111,6 +111,9 @@ export function detectPlatform(urlStr) {
   if (matchesDomain('meesho.com')) {
     return 'meesho';
   }
+  if (matchesDomain('ajio.com')) {
+    return 'ajio';
+  }
 
   return 'other';
 }
@@ -182,7 +185,7 @@ export function buildAffiliateUrl(rawUrl, platformId, config = DEFAULT_PARTNER_C
     }
   }
 
-  if (pid === 'myntra') {
+  if (pid === 'myntra' || pid === 'ajio') {
     const cuelinksPid = (config.cuelinksPid || 'FITCHECK_PID').trim();
     return {
       url: `https://linksredirect.com/?pid=${encodeURIComponent(cuelinksPid)}&url=${encoded}`,
@@ -460,15 +463,16 @@ export function loadClickLog() {
 export function recordAffiliateClick(item, size) {
   const defaultRate = PLATFORMS[item.platform]?.defaultRate ?? PLATFORMS.other.defaultRate;
   const rate = item.commissionRate ?? defaultRate;
-  const estCommission = Math.round(((item.price ?? 0) * rate) / 100);
+  const price = Number.isFinite(item.price) ? item.price : null;
+  const estCommission = price === null ? null : Math.round((price * rate) / 100);
   const entry = {
     id: `clk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title: item.title,
     platform: item.platform || 'other',
-    price: item.price || 0,
+    price,
     commissionRate: rate,
     estCommission,
-    size: size || 'M',
+    size: size ?? null,
     timestamp: Date.now(),
   };
   const next = [entry, ...loadClickLog()].slice(0, 60);

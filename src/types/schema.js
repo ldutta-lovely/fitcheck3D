@@ -104,6 +104,8 @@ export const PLATFORMS = {
     name: 'AJIO',
     color: '#28465b',
     bg: '#edf4f7',
+    defaultRate: 8.0,
+    network: 'Cuelinks',
   },
   other: {
     id: 'other',
