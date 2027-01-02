@@ -27,7 +27,7 @@ export default function TopBar({
           <Sparkles aria-hidden="true" className="h-4.5 w-4.5" />
         </div>
         <div>
-          <div className="font-display whitespace-nowrap text-xl leading-none tracking-tight text-[#1a1917]">
+          <div className="font-display whitespace-nowrap text-base leading-none tracking-tight text-[#1a1917] min-[390px]:text-xl">
             FitCheck <span className="text-[#c45531]">3D</span>
           </div>
           <div className="mt-0.5 hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7a7369] sm:block">

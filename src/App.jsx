@@ -14,6 +14,7 @@ import AccountModal from './components/AccountModal';
 import ModalSurface from './components/ModalSurface';
 import BodyPanel from './components/BodyPanel';
 import OutfitPanel from './components/OutfitPanel';
+import PhotoTryOn from './components/PhotoTryOn';
 import FitViewport from './three/FitViewport';
 import WebGLGate, { WebGLFallback } from './components/resilience/WebGLGate';
 import AppErrorBoundary from './components/resilience/AppErrorBoundary';
@@ -213,6 +214,7 @@ export default function App() {
   }, [topItem, bottomItem, dressItem, gender]);
 
   const [cameraPreset, setCameraPreset] = useState('front');
+  const [photoMode, setPhotoMode] = useState(false);
   const [cameraRevision, setCameraRevision] = useState(0);
   const [compareMode, setCompareMode] = useState(false);
   const [showFitMap, setShowFitMap] = useState(false);
@@ -612,6 +614,19 @@ export default function App() {
           </div>
 
           {/* Center Hero: Interactive 3D Viewport */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div role="group" aria-label="Preview mode" className="flex flex-wrap gap-2 px-3 lg:px-0">
+              {[false, true].map(mode => (
+                <button key={String(mode)} type="button" aria-pressed={photoMode === mode} onClick={() => setPhotoMode(mode)}
+                  className={`min-h-11 rounded-full border border-[#dfd8cc] px-4 text-sm font-semibold ${photoMode === mode ? 'bg-[#1a1917] text-white' : 'bg-[#fdfcfa] text-[#1a1917]'}`}>
+                  {mode ? 'AI Photo Try-On' : '3D Studio'}
+                </button>
+              ))}
+            </div>
+            <div hidden={!photoMode}>
+              <PhotoTryOn active={photoMode} metrics={metrics} items={(activeOutfitMode === 'dress' ? [dressItem] : [topItem, bottomItem]).filter(Boolean)} />
+            </div>
+            {!photoMode && (
           <section ref={previewRef} tabIndex={-1} aria-label="3D fitting preview" className="relative flex-1 min-h-[66vh] overflow-hidden border-y border-[#e5ded2] bg-[#efeae1] lg:min-h-0 lg:rounded-2xl lg:border lg:shadow-sm">
             <AppErrorBoundary key={previewAttempt} fallback={<WebGLFallback onRetry={retryPreview} />}>
               <WebGLGate onRetry={retryPreview}>
@@ -760,6 +775,8 @@ export default function App() {
             </div>
           </section>
 
+            )}
+          </div>
           {/* Desktop Right Panel: Outfit, Size & Buy */}
           <div className="hidden h-full w-[305px] shrink-0 lg:block xl:w-[325px]">
             <OutfitPanel

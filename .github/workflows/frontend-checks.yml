@@ -44,3 +44,7 @@ jobs:
         env:
           FITCHECK_BACKEND_DIR: ${{ github.workspace }}/day15-backend/backend
         run: node scripts/browser-audit/integration.mjs
+      - name: Check Photo Try-On controls
+        env:
+          FITCHECK_BACKEND_DIR: ${{ github.workspace }}/day15-backend/backend
+        run: node scripts/browser-audit/photo-try-on.mjs
