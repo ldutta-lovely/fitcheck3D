@@ -27,3 +27,20 @@ jobs:
       - run: npm run build
       - name: Check fitting-room recovery
         run: node scripts/browser-audit/resilience-studio.mjs
+      - name: Check out the Day 15 backend contract
+        uses: actions/checkout@v6
+        with:
+          ref: a93103381d106c1e79e73ed0156786f096f25c1f
+          path: day15-backend
+          sparse-checkout: backend
+          persist-credentials: false
+      - name: Install backend dependencies
+        working-directory: day15-backend/backend
+        run: npm ci --omit=dev
+      - name: Check backend API integration
+        working-directory: day15-backend/backend
+        run: node --test tests/day15_e2e.test.js
+      - name: Check catalog, link import, sizing, and saved looks together
+        env:
+          FITCHECK_BACKEND_DIR: ${{ github.workspace }}/day15-backend/backend
+        run: node scripts/browser-audit/integration.mjs

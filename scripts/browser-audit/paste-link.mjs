@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { chromium, expect } from '@playwright/test';
-import { preview } from 'vite';
-
-assert(process.env.FITCHECK_BACKEND_DIR, 'Set FITCHECK_BACKEND_DIR to the backend directory on back-end.');
-const fromBackend = path => import(pathToFileURL(resolve(process.env.FITCHECK_BACKEND_DIR, path)).href);
-const [{ createApp }, { getEnv }, { createMemoryStore }] = await Promise.all([
-  fromBackend('src/app.js'), fromBackend('src/config/env.js'), fromBackend('src/db/memoryStore.js'),
-]);
+import { productMetadata, rasterFixture, startBackendPreview } from './backend-preview.mjs';
 
 const dress = {
   url: 'https://www.myntra.com/dresses/sample/midi-dress/99990001/buy',
@@ -22,46 +14,25 @@ const shirt = {
 };
 const unavailable = 'https://www.myntra.com/dresses/sample/midi-dress/99990002/buy';
 const delayed = 'https://www.myntra.com/dresses/sample/midi-dress/99990003/buy';
-const raster = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 const slowReturned = Promise.withResolvers();
 let slowStarted = false;
 
-function metadata(product) {
-  return new Response([
-    `<meta property="og:title" content="${product.title}">`,
-    `<meta property="product:brand" content="${product.brand}">`,
-    `<meta property="product:price:amount" content="${product.price}">`,
-    '<meta property="product:price:currency" content="INR">',
-    `<meta property="og:image" content="${product.image}">`,
-  ].join(''), { headers: { 'Content-Type': 'text/html' } });
-}
-
-const env = getEnv({ NODE_ENV: 'test', STORAGE_MODE: 'memory' });
-const backend = createApp({
-  env,
-  store: createMemoryStore(),
+const server = await startBackendPreview({
   fetchImpl: async input => {
     const url = String(input);
-    if (url === dress.image) return new Response(raster, { headers: { 'Content-Type': 'image/png' } });
+    if (url === dress.image) return new Response(rasterFixture, { headers: { 'Content-Type': 'image/png' } });
     if (url === delayed) {
       slowStarted = true;
       await new Promise(resolveDelay => setTimeout(resolveDelay, 3000));
       slowReturned.resolve();
-      return metadata({ ...dress, title: 'Delayed Product' });
+      return productMetadata({ ...dress, title: 'Delayed Product' });
     }
-    if (url === dress.url) return metadata(dress);
-    if (url === shirt.url) return metadata(shirt);
+    if (url === dress.url) return productMetadata(dress);
+    if (url === shirt.url) return productMetadata(shirt);
     return new Response('', { status: 503 });
   },
-}).listen(0, '127.0.0.1');
-await new Promise((ready, reject) => {
-  backend.once('listening', ready);
-  backend.once('error', reject);
 });
-process.env.FITCHECK_CATALOG_PROXY_TARGET = `http://127.0.0.1:${backend.address().port}`;
-
-const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
-const origin = server.resolvedUrls.local[0];
+const { origin } = server;
 const isParse = url => new URL(url).pathname === '/api/parse-url';
 
 async function openPaste(page) {
@@ -120,6 +91,7 @@ try {
     await desktop.getByRole('button', { name: 'Put on My 3D Model' }).click();
     await expect(desktop.getByText('Active: female.glb (7 morphs)')).toBeAttached({ timeout: 60000 });
     await expect(desktop.getByRole('combobox', { name: `Silhouette for ${dress.title}` })).toHaveValue('midi_dress');
+    await desktop.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Paste Link' }).click();
 
     let failures = 2;
     await mobile.route(isParse, route => failures-- > 0
@@ -137,7 +109,7 @@ try {
     await expect(mobilePreview.getByText('₹749', { exact: true })).toBeVisible();
     await expect(mobilePreview.getByText('Product photo unavailable', { exact: true })).toBeVisible();
     assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-    await mobile.locator('input[type="file"]').setInputFiles({ name: 'swatch.png', mimeType: 'image/png', buffer: raster });
+    await mobile.locator('input[type="file"]').setInputFiles({ name: 'swatch.png', mimeType: 'image/png', buffer: rasterFixture });
     await expect(mobile.getByRole('button', { name: 'Remove uploaded photo' })).toBeVisible();
     await mobile.getByRole('button', { name: 'Remove uploaded photo' }).click();
     await mobile.getByRole('button', { name: 'Put on My 3D Model' }).click();
@@ -154,6 +126,5 @@ try {
     await browser.close();
   }
 } finally {
-  await Promise.all([server.httpServer, backend].map(instance =>
-    new Promise((resolveClose, reject) => instance.close(error => error ? reject(error) : resolveClose()))));
+  await server.close();
 }

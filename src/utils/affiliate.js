@@ -1,4 +1,5 @@
 import { DEFAULT_PARTNER_CONFIG, PLATFORMS } from '../types/schema';
+import { isCatalogItemId } from './catalogId';
 
 const CONFIG_KEY = 'fitcheck3d_partner_config_v1';
 const CLICKS_KEY = 'fitcheck3d_affiliate_clicks_v1';
@@ -57,7 +58,13 @@ export function isValidProductUrl(rawUrl) {
 
 export function getItemPurchaseLink(item, partnerConfig) {
   if (/^https?:\/\//i.test(item.affiliateUrl) && isValidProductUrl(item.affiliateUrl)) {
-    return { url: item.affiliateUrl, method: item.affiliateMethod || 'Retailer link' };
+    return item.affiliateMethod || item.affiliateUrl !== item.url
+      ? { url: item.affiliateUrl, method: item.affiliateMethod || 'Affiliate link' }
+      : { url: item.affiliateUrl, method: 'Retailer link', tracked: false };
+  }
+  if (isCatalogItemId(item.id)) {
+    const url = parseSafeHttpUrl(item.url);
+    return { url: url?.href ?? '#', method: 'Retailer link', tracked: false };
   }
   return buildAffiliateUrl(item.url, item.platform, partnerConfig);
 }

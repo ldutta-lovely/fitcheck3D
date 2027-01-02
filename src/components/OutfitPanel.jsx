@@ -405,7 +405,7 @@ export default function OutfitPanel({
                   aria-label={`Buy on ${p.name}: ${item.title} (opens in a new tab)`}
                   target="_blank"
                   rel="noopener noreferrer sponsored"
-                  onClick={() => onAffiliateClick(item, rec?.size)}
+                  onClick={aff.tracked === false ? undefined : () => onAffiliateClick(item, rec?.size)}
                   className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold text-white shadow-xs transition hover:brightness-95 max-lg:min-h-11"
                   style={{ backgroundColor: p.id === 'meesho' ? '#7e22ce' : p.id === 'amazon' ? '#d97706' : p.id === 'flipkart' ? '#2563eb' : '#1a1917' }}
                 >

@@ -23,6 +23,7 @@ import { CATALOG_ITEMS, DEFAULT_OUTFITS } from './data/catalog';
 import { FIT_OPTIONS, SKIN_TONES, STORE_MODELS } from './types/schema';
 import { cmToFeetInches, computeBodyMetrics, recommendItemSize } from './utils/bodyMath';
 import { normalizeProfile, readStudioProfile } from './utils/accountStorage';
+import { isCatalogItemId } from './utils/catalogId';
 import { useCloudAccount } from './utils/useCloudAccount';
 import {
   clearClickLog,
@@ -162,7 +163,7 @@ export default function App() {
       { id: init.bottomId, slot: 'bottom', setItem: setBottomItem, defaultId: defaults.bottomId },
       ...(gender === 'female' ? [{ id: init.dressId, slot: 'dress', setItem: setDressItem, defaultId: defaults.dressId }] : []),
     ];
-    const requests = selections.filter(({ id }) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id));
+    const requests = selections.filter(({ id }) => isCatalogItemId(id));
     if (!requests.length) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12000);
@@ -181,6 +182,35 @@ export default function App() {
       controller.abort();
     };
   }, [gender, init]);
+
+  useEffect(() => {
+    const selections = [
+      { item: topItem, setItem: setTopItem },
+      { item: bottomItem, setItem: setBottomItem },
+      { item: dressItem, setItem: setDressItem },
+    ].filter(({ item }) => item?.gender === gender && isCatalogItemId(item.id) && !item.affiliateUrl);
+    if (!selections.length) return;
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    import('./utils/catalogApi').then(async ({ restoreCatalogMetadata }) => {
+      const restored = await Promise.allSettled(selections.map(async ({ item, setItem }) => ({
+        item, setItem, enriched: await restoreCatalogMetadata(item, controller.signal),
+      })));
+      if (controller.signal.aborted) return;
+      for (const result of restored) {
+        if (result.status !== 'fulfilled') continue;
+        const { item, setItem, enriched } = result.value;
+        if (item !== enriched) setItem(current => current === item ? enriched : current);
+      }
+    }).catch(() => {
+      // Saved snapshots still have their original retailer links and local sizing.
+    }).finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [topItem, bottomItem, dressItem, gender]);
 
   const [cameraPreset, setCameraPreset] = useState('front');
   const [cameraRevision, setCameraRevision] = useState(0);

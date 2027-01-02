@@ -84,6 +84,18 @@ export async function fetchCatalogItem(id, { gender, slot, signal }) {
   return item;
 }
 
+export async function restoreCatalogMetadata(item, signal) {
+  const product = await fetchCatalogItem(item.id, { gender: item.gender, slot: item.slot, signal });
+  if (product.url !== item.url || product.platform !== item.platform) return item;
+  return {
+    ...item,
+    sizeChartBrand: product.sizeChartBrand,
+    affiliateUrl: product.affiliateUrl,
+    affiliateMethod: product.affiliateMethod,
+    commissionRate: product.commissionRate,
+  };
+}
+
 export async function fetchSizeCharts(gender, signal) {
   const payload = await fetchJson(`${apiOrigin}/api/size-charts?${new URLSearchParams({ gender })}`, signal);
   if (!Array.isArray(payload?.rows)) throw new Error('Invalid size charts response');

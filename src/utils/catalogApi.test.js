@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../mocks/day05BackendApi.json';
 import { getItemPurchaseLink } from './affiliate';
-import { catalogUrl, fetchCatalogItem, fetchCatalogPage, fetchSizeCharts } from './catalogApi';
+import { catalogUrl, fetchCatalogItem, fetchCatalogPage, fetchSizeCharts, restoreCatalogMetadata } from './catalogApi';
 
 const options = { gender: 'female', page: 1 };
 const requestUrl = '/api/catalog?gender=female&page=1&limit=24';
@@ -59,6 +59,23 @@ describe('live catalog API', () => {
     expect(request.mock.calls[0][0]).toMatch(new RegExp(`/api/catalog/${raw.id}$`));
     await expect(fetchCatalogItem(raw.id, { gender: 'female', slot: 'bottom' }))
       .rejects.toThrow('Unexpected catalog item');
+  });
+
+  it('restores chart and purchase metadata while preserving an edited saved garment', async () => {
+    const [raw] = dressPage.items;
+    const saved = {
+      id: raw.id, gender: raw.gender, slot: 'dress', style: 'mini_dress', color: '#1e3a5f',
+      url: raw.productUrl, platform: raw.platform, price: 999, customImage: 'local-photo',
+    };
+    expect(getItemPurchaseLink(saved)).toEqual({ url: raw.productUrl, method: 'Retailer link', tracked: false });
+    serve({ item: { ...raw, sizeChartBrand: 'Standard' } });
+    const restored = await restoreCatalogMetadata(saved);
+    expect(restored).toEqual({ ...saved, sizeChartBrand: 'Standard', affiliateUrl: raw.affiliateUrl,
+      affiliateMethod: raw.affiliateMethod, commissionRate: raw.commissionRate });
+    expect(getItemPurchaseLink(restored).url).toBe(raw.affiliateUrl);
+
+    serve({ item: { ...raw, productUrl: 'https://www.myntra.com/replacement' } });
+    await expect(restoreCatalogMetadata(saved)).resolves.toBe(saved);
   });
 
   it('distinguishes an empty page, a request error, and a response with the wrong avatar', async () => {
