@@ -21,6 +21,8 @@ npm run dev
 
 For the live catalog and brand size charts, start the backend on port 4000 or configure a deployed API origin. [Catalog setup](docs/day11-signoff.md) · [Brand sizing setup](docs/day12-signoff.md)
 
+Sign in to sync your body profile and saved looks across devices. The fitting room also works with browser storage as a guest. [Account setup and sync behavior](docs/day13-signoff.md)
+
 ## Testing and Code Quality
 
 FitCheck3D uses ESLint, Vitest and V8 coverage reporting

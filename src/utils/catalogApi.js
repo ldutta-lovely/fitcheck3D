@@ -1,9 +1,9 @@
 import { GARMENT_STYLES, PATTERNS, PLATFORMS } from '../types/schema';
 import { isValidProductUrl } from './affiliate';
+import { apiOrigin } from './apiOrigin';
 
 export const CATALOG_PAGE_SIZE = 24;
 
-const apiOrigin = (import.meta.env.VITE_CATALOG_API_ORIGIN || '').trim().replace(/\/+$/, '');
 const catalogPath = `${apiOrigin}/api/catalog`;
 const chartRegions = { top: ['chest', 'waist'], bottom: ['waist', 'hip'], dress: ['chest', 'waist', 'hip'] };
 

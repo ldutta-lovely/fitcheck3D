@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import TopBar from './components/TopBar';
+import AccountModal from './components/AccountModal';
 import ModalSurface from './components/ModalSurface';
 import BodyPanel from './components/BodyPanel';
 import OutfitPanel from './components/OutfitPanel';
@@ -21,16 +22,13 @@ import { loadLocalGlbFile } from './three/glbAvatar';
 import { CATALOG_ITEMS, DEFAULT_OUTFITS } from './data/catalog';
 import { FIT_OPTIONS, SKIN_TONES, STORE_MODELS } from './types/schema';
 import { cmToFeetInches, computeBodyMetrics, recommendItemSize } from './utils/bodyMath';
+import { normalizeProfile, readStudioProfile } from './utils/accountStorage';
+import { useCloudAccount } from './utils/useCloudAccount';
 import {
   clearClickLog,
-  deleteLook,
-  loadBodyProfile,
   loadClickLog,
   loadPartnerConfig,
-  loadSavedLooks,
   recordAffiliateClick,
-  saveBodyProfile,
-  saveLook,
   savePartnerConfig,
 } from './utils/affiliate';
 
@@ -72,7 +70,7 @@ function getItemById(id, expectedGender = null, expectedSlot = null) {
 }
 
 function readInitialState() {
-  const saved = loadBodyProfile() || {};
+  const saved = readStudioProfile() || {};
   const fallbackGender = saved.gender === 'male' ? 'male' : 'female';
   const fallbackH =
     Number(saved.heightCm) >= 122 && Number(saved.heightCm) <= 198
@@ -98,6 +96,7 @@ function readInitialState() {
     const modeQ = p.get('mode');
     return {
       gender: g,
+      fromShare: hasQueryGender,
       heightCm: h >= 122 && h <= 198 ? h : hasQueryGender ? (g === 'female' ? 160 : 173) : fallbackH,
       weightKg: w >= 35 && w <= 150 ? w : hasQueryGender ? (g === 'female' ? 62 : 74) : fallbackW,
       shape: p.get('b') || saved.shape || 'balanced',
@@ -221,6 +220,7 @@ export default function App() {
 
   const [mobileDrawer, setMobileDrawer] = useState(null); // null | 'body' | 'outfit'
   const [partnerOpen, setPartnerOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const dialogTriggerRef = useRef(null);
   const previewRef = useRef(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
@@ -237,13 +237,18 @@ export default function App() {
     setPartnerOpen(true);
   }
 
+  function openAccount(event) {
+    dialogTriggerRef.current = event.currentTarget;
+    setAccountOpen(true);
+  }
+
   function openMobileDrawer(kind, event) {
     dialogTriggerRef.current = event.currentTarget;
     setMobileDrawer(kind);
   }
 
   useEffect(() => {
-    if (partnerOpen || mobileDrawer || !dialogTriggerRef.current) return;
+    if (partnerOpen || accountOpen || mobileDrawer || !dialogTriggerRef.current) return;
 
     const trigger = dialogTriggerRef.current;
     dialogTriggerRef.current = null;
@@ -253,12 +258,11 @@ export default function App() {
     } else {
       document.getElementById('fitcheck-main')?.focus();
     }
-  }, [partnerOpen, mobileDrawer]);
+  }, [partnerOpen, accountOpen, mobileDrawer]);
   const [toast, setToast] = useState('');
 
   const [partnerConfig, setPartnerConfig] = useState(() => loadPartnerConfig());
   const [clickLog, setClickLog] = useState(() => loadClickLog());
-  const [savedLooks, setSavedLooks] = useState(() => loadSavedLooks());
 
   const showToast = (msg) => {
     setToast(msg);
@@ -270,18 +274,24 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Persist user's body profile across reloads
-  useEffect(() => {
-    saveBodyProfile({
-      gender,
-      heightCm,
-      weightKg,
-      shape,
-      skinToneId,
-      fitPref,
-      customMeasurements,
-    });
-  }, [gender, heightCm, weightKg, shape, skinToneId, fitPref, customMeasurements]);
+  const profile = useMemo(() => ({ gender, heightCm, weightKg, shape, skinToneId, fitPref, customMeasurements }),
+    [gender, heightCm, weightKg, shape, skinToneId, fitPref, customMeasurements]);
+  const restoreProfile = useCallback((next, resetOutfit = false) => {
+    setGender(next.gender);
+    setHeightCm(next.heightCm);
+    setWeightKg(next.weightKg);
+    setShape(next.shape);
+    setSkinToneId(next.skinToneId);
+    setFitPref(next.fitPref);
+    setCustomMeasurements(next.customMeasurements);
+    const defaults = DEFAULT_OUTFITS[next.gender];
+    setTopItem(item => !resetOutfit && item?.gender === next.gender ? item : getItemById(defaults.topId));
+    setBottomItem(item => !resetOutfit && item?.gender === next.gender ? item : getItemById(defaults.bottomId));
+    setDressItem(item => !resetOutfit && item?.gender === next.gender ? item : getItemById(defaults.dressId));
+    if (resetOutfit || next.gender === 'male') setActiveOutfitMode('separates');
+    if (resetOutfit) setCustomGlb(null);
+  }, []);
+  const account = useCloudAccount(profile, restoreProfile, init.fromShare);
 
   // Close mobile drawer when switching to desktop layout
   useEffect(() => {
@@ -401,24 +411,21 @@ export default function App() {
     const activeTop = activeOutfitMode === 'dress' ? dressItem : topItem;
     const hLabel = cmToFeetInches(heightCm).label;
     const look = {
-      id: `look-${Date.now()}`,
+      id: `look-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       name: `${hLabel} · ${weightKg}kg · ${activeTop?.title?.split(' ').slice(0, 2).join(' ') || 'Look'}`,
       swatch: activeTop?.color || '#1a1917',
-      gender,
-      heightCm,
-      weightKg,
-      shape,
-      skinToneId,
-      fitPref,
-      customMeasurements,
+      ...profile,
       activeOutfitMode,
       topItem,
       bottomItem,
       dressItem,
     };
-    const result = saveLook(look);
-    setSavedLooks(result.looks);
-    if (result.saved) {
+    const result = account.saveLook(look);
+    if (account.user) {
+      if (!result) showToast('Account is still loading. Try saving again.');
+      else if (result.added === 0) showToast('This look is already saved to your account.');
+      else showToast(result.stored ? 'Look saved. Account sync will finish when available.' : 'Look queued for sync in this tab.');
+    } else if (result.saved) {
       showToast('Look saved to your browser!');
     } else if (result.error === 'quota') {
       showToast('Browser storage full — remove a saved look or clear custom photos.');
@@ -428,38 +435,12 @@ export default function App() {
   };
 
   const handleLoadLook = (look) => {
-    setGender(look.gender);
-    const savedHeight = Number(look.heightCm);
-    const savedWeight = Number(look.weightKg);
-
-    if (
-      Number.isFinite(savedHeight) &&
-      savedHeight >= 122 &&
-      savedHeight <= 198
-    ) {
-      setHeightCm(savedHeight);
-    }
-
-    if (
-      Number.isFinite(savedWeight) &&
-      savedWeight >= 35 &&
-      savedWeight <= 150
-    ) {
-      setWeightKg(savedWeight);
-    }
-    setShape(look.shape);
-    setSkinToneId(look.skinToneId);
-    setFitPref(look.fitPref);
-    setCustomMeasurements(look.customMeasurements || null);
-    setActiveOutfitMode(look.activeOutfitMode);
+    restoreProfile(normalizeProfile(look));
+    setActiveOutfitMode(look.gender === 'female' && look.activeOutfitMode === 'dress' ? 'dress' : 'separates');
     if (look.topItem) setTopItem(look.topItem);
     if (look.bottomItem) setBottomItem(look.bottomItem);
     if (look.dressItem) setDressItem(look.dressItem);
     showToast(`Loaded "${look.name}"`);
-  };
-
-  const handleDeleteLook = (id) => {
-    setSavedLooks(deleteLook(id));
   };
 
   const handleShare = async () => {
@@ -526,6 +507,7 @@ export default function App() {
         activeView={activeView}
         onViewChange={setActiveView}
         onShare={handleShare}
+        onOpenAccount={openAccount}
         onOpenPartner={openPartner}
         clickCount={clickLog.length}
       />
@@ -762,14 +744,14 @@ export default function App() {
               dressItem={dressItem}
               fitPref={fitPref}
               partnerConfig={partnerConfig}
-              savedLooks={savedLooks}
+              savedLooks={account.looks}
               onOutfitModeChange={setActiveOutfitMode}
               onFitPrefChange={setFitPref}
               onCustomizeItem={handleCustomizeItem}
               onAffiliateClick={handleAffiliateClick}
               onSaveLook={handleSaveLook}
               onLoadLook={handleLoadLook}
-              onDeleteLook={handleDeleteLook}
+              onDeleteLook={account.deleteLook}
               onBrowseCatalog={() => setActiveView('catalog')}
               onOpenPaste={() => setActiveView('paste')}
             />
@@ -875,7 +857,7 @@ export default function App() {
                   dressItem={dressItem}
                   fitPref={fitPref}
                   partnerConfig={partnerConfig}
-                  savedLooks={savedLooks}
+                  savedLooks={account.looks}
                   headerAction={drawerClose}
                   onOutfitModeChange={setActiveOutfitMode}
                   onFitPrefChange={setFitPref}
@@ -886,7 +868,7 @@ export default function App() {
                     handleLoadLook(look);
                     setMobileDrawer(null);
                   }}
-                  onDeleteLook={handleDeleteLook}
+                  onDeleteLook={account.deleteLook}
                   onBrowseCatalog={() => {
                     setMobileDrawer(null);
                     setActiveView('catalog');
@@ -909,6 +891,8 @@ export default function App() {
           )}
         </ModalSurface>
       )}
+
+      {accountOpen && <AccountModal account={account} onClose={() => setAccountOpen(false)} />}
 
       {/* Partner / Affiliate Settings Modal */}
       {partnerOpen && (
@@ -935,7 +919,7 @@ export default function App() {
       )}
 
       {/* Toast Notification */}
-      {toast && !mobileDrawer && !partnerOpen && (
+      {toast && !mobileDrawer && !partnerOpen && !accountOpen && (
         <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#1a1917] px-5 py-2.5 text-xs font-semibold text-[#fdfcfa] shadow-xl">
           {toast}
         </div>

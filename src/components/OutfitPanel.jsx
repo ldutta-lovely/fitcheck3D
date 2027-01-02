@@ -469,7 +469,7 @@ export default function OutfitPanel({
               Saved Looks ({savedLooks.length})
             </div>
             <div className="space-y-1.5">
-              {savedLooks.slice(0, 4).map((look) => (
+              {savedLooks.map((look) => (
                 <div
                   key={look.id}
                   className="flex items-center justify-between rounded-lg border border-[#e5ded2] bg-[#faf7f2] px-2.5 py-1.5 text-[11px]"
@@ -482,8 +482,9 @@ export default function OutfitPanel({
                       className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
                       style={{ backgroundColor: look.swatch || '#1a1917' }}
                     />
-                    <span className="truncate font-semibold text-[#1a1917] hover:underline">
-                      {look.name}
+                    <span className="min-w-0 text-[#1a1917]">
+                      <span className="block truncate font-semibold hover:underline">{look.name}</span>
+                      {look.pending && <span className="block text-[#6e6961]">Waiting to sync</span>}
                     </span>
                   </button>
                   <button
